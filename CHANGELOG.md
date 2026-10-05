@@ -8,6 +8,13 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Tooling
+
+- replace markdownlint-cli with mado (Rust, ~60x faster)
+  - migrate `.markdownlint.jsonc` → `.mado.toml` configuration
+  - migrate `.markdownlintignore` → `exclude` in `.mado.toml`
+  - update `.mise.toml` to install via cargo instead of npm
+
 ## [0.1.27](https://github.com/wowemulation-dev/rilua/compare/v0.1.26...v0.1.27) - 2026-10-03
 
 ### Fixed

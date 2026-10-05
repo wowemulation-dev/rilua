@@ -292,7 +292,7 @@ See `docs/src/architecture.md` for design documentation.
 
 ## Building
 
-Development tools (Rust 1.92.0, markdownlint) can be installed automatically
+Development tools (Rust 1.92.0, mado) can be installed automatically
 with [Mise](https://mise.jdx.dev/):
 
 ```bash
