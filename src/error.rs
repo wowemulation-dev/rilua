@@ -257,6 +257,12 @@ impl From<RuntimeError> for LuaError {
     }
 }
 
+impl From<String> for LuaError {
+    fn from(message: String) -> Self {
+        Self::Runtime(RuntimeError::new(message))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -365,6 +371,22 @@ mod tests {
         };
         let err: LuaError = rt.into();
         assert!(matches!(err, LuaError::Runtime(_)));
+    }
+
+    #[test]
+    fn string_conversion() {
+        let err: LuaError = "something went wrong".to_string().into();
+        assert!(matches!(err, LuaError::Runtime(_)));
+        assert_eq!(err.to_string(), "something went wrong");
+    }
+
+    #[test]
+    fn string_conversion_ok_or_else() {
+        // The ergonomic pattern from issue #48: turn an Option into a
+        // LuaResult by converting a String directly into a LuaError.
+        let opt: Option<i32> = None;
+        let result: LuaResult<i32> = opt.ok_or_else(|| "downcast failed".to_string().into());
+        assert!(matches!(result, Err(LuaError::Runtime(_))));
     }
 
     #[test]
