@@ -381,6 +381,15 @@ mod tests {
     }
 
     #[test]
+    fn string_conversion_ok_or_else() {
+        // The ergonomic pattern from issue #48: turn an Option into a
+        // LuaResult by converting a String directly into a LuaError.
+        let opt: Option<i32> = None;
+        let result: LuaResult<i32> = opt.ok_or_else(|| "downcast failed".to_string().into());
+        assert!(matches!(result, Err(LuaError::Runtime(_))));
+    }
+
+    #[test]
     fn error_is_std_error() {
         let err = LuaError::Memory;
         let _: &dyn std::error::Error = &err;
