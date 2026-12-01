@@ -614,6 +614,6 @@ skill.
 
 ## Toolchain
 
-- Rust edition 2024, minimum 1.92.0 (managed via `.mise.toml`)
+- Rust edition 2024, minimum 1.98 (managed via `.mise.toml`)
 - No `rustfmt.toml` or `clippy.toml` -- uses defaults with lint overrides in `Cargo.toml`
 - CI: GitHub Actions (`.github/workflows/ci.yml`) with nextest, clippy, docs

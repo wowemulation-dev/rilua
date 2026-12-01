@@ -1,10 +1,10 @@
 [package]
 name = "rilua"
 version = "0.1.28"
-authors = ["Daniel S. Reichenbach <daniel@kogito.network>"]
+authors = ["Daniel S. Reichenbach <danielsreichenbach@tuta.com>"]
 description = "Lua 5.1.1 implemented in Rust, targeting the World of Warcraft addon variant."
 edition = "2024"
-rust-version = "1.92"
+rust-version = "1.98"
 license = "MIT OR Apache-2.0"
 readme = "README.md"
 repository = "https://github.com/wowemulation-dev/rilua"
