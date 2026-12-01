@@ -8,6 +8,12 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [0.1.30](https://github.com/wowemulation-dev/rilua/compare/v0.1.29...v0.1.30) - 2026-12-01
+
+### Performance
+
+- *(error)* return Cow<str> from chunkid to avoid allocations
+
 ## [0.1.28](https://github.com/wowemulation-dev/rilua/compare/v0.1.27...v0.1.28) - 2026-12-01
 
 ### Added
