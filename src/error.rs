@@ -6,6 +6,7 @@
 //! - `LUA_ERRMEM` (4) — memory allocation error
 //! - `LUA_ERRERR` (5) — error in error handler
 
+use std::borrow::Cow;
 use std::fmt;
 
 /// Result type alias used throughout rilua.
@@ -176,22 +177,28 @@ const LUA_IDSIZE: usize = 60;
 /// - `"=name"` -> `"name"` (literal, truncated to `LUA_IDSIZE`)
 /// - `"@filename"` -> `"filename"` (file, with `"..."` prefix if too long)
 /// - other -> `[string "first_line..."]`
-pub fn chunkid(source: &str) -> String {
+///
+/// Returns a `Cow<str>` that borrows from `source` when no formatting is
+/// needed (the `=name` and short `@filename` cases), avoiding an
+/// allocation; otherwise allocates.
+pub fn chunkid(source: &str) -> Cow<'_, str> {
     // Byte-exact port of `luaO_chunkid` (lobject.c, Lua 5.1.4) with
     // `bufflen == LUA_IDSIZE`.
     let src = source.as_bytes();
-    let lossy = |b: &[u8]| String::from_utf8_lossy(b).into_owned();
     if let Some(rest) = src.strip_prefix(b"=") {
         // strncpy(out, source+1, bufflen); out[bufflen-1] = '\0';
         let n = rest.len().min(LUA_IDSIZE - 1);
-        lossy(&rest[..n])
+        String::from_utf8_lossy(&rest[..n])
     } else if let Some(rest) = src.strip_prefix(b"@") {
         // bufflen -= sizeof(" '...' ");
         let bufflen = LUA_IDSIZE - " '...' ".len() - 1;
         if rest.len() > bufflen {
-            format!("...{}", lossy(&rest[rest.len() - bufflen..]))
+            Cow::Owned(format!(
+                "...{}",
+                String::from_utf8_lossy(&rest[rest.len() - bufflen..])
+            ))
         } else {
-            lossy(rest)
+            String::from_utf8_lossy(rest)
         }
     } else {
         // bufflen -= sizeof(" [string \"...\"] ");
@@ -203,9 +210,12 @@ pub fn chunkid(source: &str) -> String {
             len = nl;
         }
         if len < src.len() {
-            format!("[string \"{}...\"]", lossy(&src[..len]))
+            Cow::Owned(format!(
+                "[string \"{}...\"]",
+                String::from_utf8_lossy(&src[..len])
+            ))
         } else {
-            format!("[string \"{}\"]", lossy(src))
+            Cow::Owned(format!("[string \"{}\"]", String::from_utf8_lossy(src)))
         }
     }
 }
@@ -400,7 +410,8 @@ mod tests {
         assert_eq!(chunkid("=name"), "name");
         // Truncate to LUA_IDSIZE-1
         let long = "a".repeat(100);
-        let cid = chunkid(&format!("={long}"));
+        let src = format!("={long}");
+        let cid = chunkid(&src);
         assert_eq!(cid.len(), LUA_IDSIZE - 1);
     }
 
@@ -410,7 +421,8 @@ mod tests {
         assert_eq!(chunkid("@short.lua"), "short.lua");
         // Long filename: show tail with "..." prefix
         let long = "/very/long/path/to/a/file/that/exceeds/the/buffer/limit.lua";
-        let cid = chunkid(&format!("@{long}"));
+        let src = format!("@{long}");
+        let cid = chunkid(&src);
         assert!(cid.starts_with("..."));
     }
 
@@ -429,5 +441,33 @@ mod tests {
         // Multiline strings should truncate at first newline
         let cid = chunkid("line1\nline2");
         assert_eq!(cid, r#"[string "line1..."]"#);
+    }
+
+    #[test]
+    fn chunkid_borrows_when_no_formatting() {
+        // `=name` and short `@filename` need no formatting, so the result
+        // borrows from the source (no allocation).
+        let src = "=name";
+        let cid = chunkid(src);
+        assert!(matches!(cid, Cow::Borrowed(_)));
+        assert_eq!(cid, "name");
+
+        let src = "@short.lua";
+        let cid = chunkid(src);
+        assert!(matches!(cid, Cow::Borrowed(_)));
+        assert_eq!(cid, "short.lua");
+    }
+
+    #[test]
+    fn chunkid_allocates_when_formatted() {
+        // `[string "..."]` and long `@filename` need formatting, so the
+        // result allocates an owned string.
+        let cid = chunkid("x + y");
+        assert!(matches!(cid, Cow::Owned(_)));
+
+        let long = "/very/long/path/to/a/file/that/exceeds/the/buffer/limit.lua";
+        let src = format!("@{long}");
+        let cid = chunkid(&src);
+        assert!(matches!(cid, Cow::Owned(_)));
     }
 }
