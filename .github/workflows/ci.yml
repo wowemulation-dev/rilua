@@ -98,7 +98,7 @@ jobs:
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@v1
         with:
-          toolchain: 1.92.0
+          toolchain: 1.98
           components: rustfmt, clippy
 
       - name: Cache Rust dependencies
@@ -126,7 +126,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - rust: 1.92.0
+          - rust: 1.98
           - rust: stable
     runs-on: ubuntu-latest
     steps:
@@ -167,7 +167,7 @@ jobs:
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@v1
         with:
-          toolchain: 1.92.0
+          toolchain: 1.98
 
       - name: Cache documentation dependencies
         uses: Swatinem/rust-cache@v2
