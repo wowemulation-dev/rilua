@@ -8,6 +8,10 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Added
+
+- *(error)* implement `From<String>` for `LuaError`, enabling `.ok_or_else(|| "msg".into())`
+
 ### Tooling
 
 - replace markdownlint-cli with mado (Rust, ~60x faster)
