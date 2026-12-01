@@ -8,6 +8,24 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [0.1.28](https://github.com/wowemulation-dev/rilua/compare/v0.1.27...v0.1.28) - 2026-12-01
+
+### Added
+
+- *(error)* implement From<String> for LuaError
+
+### Changed
+
+- *(tooling)* replace markdownlint-cli with mado
+
+### Documentation
+
+- *(changelog)* add From<String> for LuaError entry
+
+### Testing
+
+- *(error)* cover the ok_or_else ergonomic pattern for From<String>
+
 ### Added
 
 - *(error)* implement `From<String>` for `LuaError`, enabling `.ok_or_else(|| "msg".into())`
