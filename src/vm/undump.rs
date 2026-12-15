@@ -435,9 +435,9 @@ mod tests {
         // Code should be preserved.
         assert_eq!(loaded.code, proto.code);
         // Debug info should be stripped.
-        assert!(loaded.line_info.is_empty());
+        assert_eq!(loaded.line_info, []);
         assert!(loaded.local_vars.is_empty());
-        assert!(loaded.upvalue_names.is_empty());
+        assert_eq!(loaded.upvalue_names.len(), 0);
     }
 
     #[test]

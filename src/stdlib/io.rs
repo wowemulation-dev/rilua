@@ -665,8 +665,7 @@ fn g_read(state: &mut LuaState, fp: *mut LibcFile, first_arg: usize) -> LuaResul
                     .gc
                     .string_arena
                     .get(r)
-                    .map(|s| s.data().to_vec())
-                    .unwrap_or_default();
+                    .map_or_default(|s| s.data().to_vec());
                 // Must start with '*'.
                 if data.first() != Some(&b'*') {
                     return Err(bad_argument("read", i - first_arg + 1, "invalid option"));

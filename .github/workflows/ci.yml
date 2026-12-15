@@ -33,6 +33,7 @@ jobs:
     outputs:
       rust_changed: ${{ steps.changes.outputs.rust_changed }}
       deps_changed: ${{ steps.changes.outputs.deps_changed }}
+      docs_changed: ${{ steps.changes.outputs.docs_changed }}
       ci_changed: ${{ steps.changes.outputs.ci_changed }}
       any_changed: ${{ steps.changes.outputs.any_changed }}
     steps:
@@ -52,6 +53,9 @@ jobs:
             deps:
               - 'Cargo.toml'
               - 'Cargo.lock'
+            docs:
+              - '**/*.md'
+              - '.mado.toml'
             ci:
               - '.github/workflows/**'
 
@@ -60,6 +64,7 @@ jobs:
         env:
           RUST_CHANGED: ${{ steps.changed-files.outputs.rust_any_changed }}
           DEPS_CHANGED: ${{ steps.changed-files.outputs.deps_any_changed }}
+          DOCS_CHANGED: ${{ steps.changed-files.outputs.docs_any_changed }}
           CI_CHANGED: ${{ steps.changed-files.outputs.ci_any_changed }}
         run: |
           # On initial commits, tj-actions/changed-files produces empty
@@ -67,15 +72,18 @@ jobs:
           # Treat empty values as "true" so all jobs run.
           [ -z "$RUST_CHANGED" ] && RUST_CHANGED="true"
           [ -z "$DEPS_CHANGED" ] && DEPS_CHANGED="true"
+          [ -z "$DOCS_CHANGED" ] && DOCS_CHANGED="true"
           [ -z "$CI_CHANGED" ] && CI_CHANGED="true"
 
           echo "Rust code changed: $RUST_CHANGED"
           echo "Dependencies changed: $DEPS_CHANGED"
+          echo "Docs changed: $DOCS_CHANGED"
           echo "CI changed: $CI_CHANGED"
 
           {
             echo "rust_changed=$RUST_CHANGED"
             echo "deps_changed=$DEPS_CHANGED"
+            echo "docs_changed=$DOCS_CHANGED"
             echo "ci_changed=$CI_CHANGED"
 
             if [ "$RUST_CHANGED" == "true" ] || [ "$DEPS_CHANGED" == "true" ] || [ "$CI_CHANGED" == "true" ]; then
@@ -116,6 +124,45 @@ jobs:
 
       - name: Clippy
         run: cargo clippy --all-targets
+
+  # Dependency policy (zero external dependencies)
+  deny:
+    name: Dependency Policy
+    needs: changed-files
+    if: needs.changed-files.outputs.any_changed == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install cargo-deny
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deny
+
+      - name: Check dependency policy
+        run: cargo deny check
+
+  # Markdown lint (mado)
+  markdown:
+    name: Markdown
+    needs: changed-files
+    if: needs.changed-files.outputs.docs_changed == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@v1
+        with:
+          toolchain: 1.98
+
+      - name: Install mado
+        run: cargo install --git https://github.com/akiomik/mado --tag v0.4.0
+
+      - name: Lint markdown
+        run: mado check .
 
   # Test suite on MSRV and stable
   test:
@@ -185,7 +232,7 @@ jobs:
   ci-success:
     name: CI Success
     if: always()
-    needs: [changed-files, quick-checks, test, docs]
+    needs: [changed-files, quick-checks, deny, markdown, test, docs]
     runs-on: ubuntu-latest
     steps:
       - name: Check all jobs
@@ -195,6 +242,8 @@ jobs:
           CI_CHANGED: ${{ needs.changed-files.outputs.ci_changed }}
           ANY_CHANGED: ${{ needs.changed-files.outputs.any_changed }}
           QUICK_CHECKS_RESULT: ${{ needs.quick-checks.result }}
+          DENY_RESULT: ${{ needs.deny.result }}
+          MARKDOWN_RESULT: ${{ needs.markdown.result }}
           TEST_RESULT: ${{ needs.test.result }}
           DOCS_RESULT: ${{ needs.docs.result }}
         run: |
@@ -206,6 +255,8 @@ jobs:
           echo ""
           echo "Job results:"
           echo "  quick-checks: $QUICK_CHECKS_RESULT"
+          echo "  deny: $DENY_RESULT"
+          echo "  markdown: $MARKDOWN_RESULT"
           echo "  test: $TEST_RESULT"
           echo "  docs: $DOCS_RESULT"
 
@@ -214,6 +265,16 @@ jobs:
 
           if [[ "$QUICK_CHECKS_RESULT" == "failure" ]]; then
             echo "quick-checks failed"
+            failed=true
+          fi
+
+          if [[ "$DENY_RESULT" == "failure" ]]; then
+            echo "deny failed"
+            failed=true
+          fi
+
+          if [[ "$MARKDOWN_RESULT" == "failure" ]]; then
+            echo "markdown failed"
             failed=true
           fi
 

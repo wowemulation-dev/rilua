@@ -416,7 +416,7 @@ mod tests {
         proto.num_upvalues = 2;
         let cl = LuaClosure::new(ProtoRef::new(proto), env);
         assert_eq!(cl.proto.source, "test");
-        assert!(cl.upvalues.is_empty()); // capacity only, not filled yet
+        assert_eq!(cl.upvalues, []); // capacity only, not filled yet
         assert_eq!(cl.upvalues.capacity(), 2);
         assert_eq!(cl.env, env);
     }
@@ -427,7 +427,7 @@ mod tests {
     fn rust_closure_new() {
         let cl = RustClosure::new(dummy_rust_fn, "print");
         assert_eq!(cl.name, "print");
-        assert!(cl.upvalues.is_empty());
+        assert_eq!(cl.upvalues, []);
     }
 
     #[test]

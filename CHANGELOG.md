@@ -8,17 +8,61 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Added
+
+- *(ci)* dependency policy job running `cargo deny check`
+- *(ci)* markdown lint job (mado), gated on documentation changes
+
+### Changed
+
+- *(ci)* align the compatibility workflow with the MSRV toolchain (1.98)
+- *(meta)* reframe the crate description around behavioral equivalence
+  with PUC-Rio
+
+### Documentation
+
+- *(readme)* correct MSRV badge, unsafe-code scope, and metamethod and
+  stdlib counts
+- *(agents)* correct the `Val` variant list, flamegraph, and
+  dev-dependency notes
+- *(api)* rewrite the internal stack model and remove unimplemented
+  PUC-Rio sections
+- *(features)* correct the empty-statement row and lexer and xpcall
+  references
+- *(references)* correct PUC-Rio and rilua line counts
+- *(comparison)* rebuild the micro-benchmark table from
+  `benchmark-results.csv`
+- *(testing)* correct the `compare.sh` attribution
+- *(performance)* correct the optimization-phase count
+- *(wasm)* correct stdlib function counts and MSRV
+- *(future-api)* remove conversions that are already implemented
+- *(stdlib)* correct the coroutine-library file reference and NaN wording
+
+### Style
+
+- apply clippy fixes across the crate: `map_or_default`, `assert_ne!`,
+  `bit_width`, iterator loops, and `LibcFile` as a `c_void` alias
+
 ## [0.1.30](https://github.com/wowemulation-dev/rilua/compare/v0.1.29...v0.1.30) - 2026-12-01
 
 ### Performance
 
-- *(error)* return Cow<str> from chunkid to avoid allocations
+- *(error)* return `Cow<str>` from chunkid to avoid allocations
+
+## [0.1.29](https://github.com/wowemulation-dev/rilua/compare/v0.1.28...v0.1.29) - 2026-12-01
+
+### Changed
+
+- *(tooling)* bump MSRV to 1.98 and update linters
+  - Update mado from v0.3.2 to v0.4.0
+  - Replace abandoned actionlint with the maintained jactionlint fork
+  - Update author email
 
 ## [0.1.28](https://github.com/wowemulation-dev/rilua/compare/v0.1.27...v0.1.28) - 2026-12-01
 
 ### Added
 
-- *(error)* implement From<String> for LuaError
+- *(error)* implement `From<String>` for `LuaError`
 
 ### Changed
 
@@ -26,11 +70,11 @@ and this project adheres to
 
 ### Documentation
 
-- *(changelog)* add From<String> for LuaError entry
+- *(changelog)* add `From<String>` for `LuaError` entry
 
 ### Testing
 
-- *(error)* cover the ok_or_else ergonomic pattern for From<String>
+- *(error)* cover the ok_or_else ergonomic pattern for `From<String>`
 
 ### Added
 
@@ -158,6 +202,7 @@ and this project adheres to
 
 - fix import ordering in examples
 - fix line continuation in vm/state.rs
+
 ## [0.1.21](https://github.com/wowemulation-dev/rilua/compare/v0.1.20...v0.1.21) - 2026-02-27
 
 ### Added

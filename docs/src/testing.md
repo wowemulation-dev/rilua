@@ -7,9 +7,9 @@ oracle comparison for behavioral equivalence, integration tests
 for language semantics, PUC-Rio official test suite as the
 compatibility target.**
 
-Current: 1325 tests (609 unit, 431 integration, 277 oracle, 5 proptest, 3 lua51).
-With `dynmod` feature: 1333 tests (611 unit, 6 dynmod, 431 integration,
-277 oracle, 5 proptest, 3 lua51). All 5 layers are active.
+Current: 1345 tests (628 unit, 435 integration, 277 oracle, 5 proptest).
+With the `dynmod` feature: 1353 tests (630 unit, 435 integration,
+277 oracle, 5 proptest, 6 dynmod). All five layers are active.
 
 ## Test Layers
 
@@ -78,17 +78,26 @@ Test helpers in `tests/helpers/`:
 ```text
 // tests/helpers/oracle.rs
 
-/// Run code in PUC-Rio Lua 5.1.1 and return (stdout, stderr, exit_code).
-fn run_reference(code: &str) -> (String, String, i32);
+/// Path to the PUC-Rio binary (LUA_REFERENCE_BIN or the default).
+pub fn reference_bin() -> PathBuf;
 
-/// Run code in rilua and return (stdout, stderr).
-fn run_rilua(code: &str) -> (String, String);
+/// Whether the reference binary is present.
+pub fn reference_available() -> bool;
 
-/// Assert rilua produces the expected stdout for the given code.
-fn assert_output(code: &str, expected: &str);
+/// Run code in PUC-Rio and return its output, or None if unavailable.
+pub fn run_reference(code: &str) -> Option<LuaOutput>;
+
+/// Run code in the rilua binary.
+pub fn run_rilua(code: &str) -> LuaOutput;
+
+/// Assert expected stdout from PUC-Rio.
+pub fn assert_reference_output(code: &str, expected_stdout: &str);
 
 /// Run in both interpreters, assert stdout matches.
-fn assert_matches_reference(code: &str);
+pub fn assert_matches_reference(code: &str);
+
+/// Same, comparing stderr with the program name stripped.
+pub fn assert_matches_reference_stderr(code: &str);
 ```
 
 Usage in tests:
@@ -103,79 +112,51 @@ fn arithmetic_matches_reference() {
 }
 ```
 
-#### Bytecode Comparison
+#### Bytecode Compatibility
 
-After the compiler is implemented, bytecode comparison tests compile
-Lua snippets with both rilua and `luac -l`, then compare instruction
-output. This verifies the compiler produces correct bytecode before
-the VM exists.
+There is no automated bytecode-comparison test suite. Bytecode
+equivalence is checked in two ways:
 
-```text
-/// Compile code with rilua and return a formatted instruction listing.
-fn compile_rilua(code: &str) -> String;
+- The PUC-Rio suite's `all.lua` round-trips every test file through
+  `string.dump` and `loadstring`, which exercises the binary chunk
+  reader and writer.
+- Manual comparison: compile a snippet with `riluac -l` and PUC-Rio
+  `luac -l` and compare the instruction listings.
 
-/// Compile code with PUC-Rio luac -l and return the listing.
-fn compile_reference(code: &str) -> String;
+Binary chunks are cross-compatible: PUC-Rio loads rilua chunks and
+rilua loads PUC-Rio chunks. Simple programs produce byte-identical
+output. Constant pool order and debug formatting may differ without
+affecting semantics.
 
-/// Assert both compilers produce equivalent bytecode.
-fn assert_bytecode_matches(code: &str);
-```
+#### Test Categories
 
-Bytecode comparison checks instruction opcodes and operands. It does
-not compare constant pool ordering or debug info formatting, since
-these may differ between implementations without affecting semantics.
-
-#### When Each Test Category Activates
-
-| Category | Activates after | Mechanism |
-|----------|----------------|-----------|
-| Unit tests | Phase 0 (skeleton) | `cargo test --lib` |
-| Bytecode comparison | Phase 2 (compiler) | Compare rilua compiler output with `luac -l` |
-| Oracle comparison | Phase 3 + `print` | Compare rilua output with `lua -e` |
-| Integration `.lua` tests | Phase 3 + `assert` | `cargo test --test integration` |
-| PUC-Rio test suite | Phase 5a (base lib) | `cargo test --test lua51` |
+| Category | Binary | Mechanism |
+|----------|--------|-----------|
+| Unit tests | `rilua` (lib) | `cargo test --lib` |
+| Integration tests | `tests/integration.rs` | Runs the `rilua` binary end to end |
+| Oracle comparison | `tests/oracle.rs` | Runs code in both rilua and PUC-Rio |
+| Property tests | `tests/proptest_fuzz.rs` | proptest, checks for panics on random input |
+| Dynmod tests | `tests/dynmod.rs` | `cargo test --features dynmod` |
+| PUC-Rio suite | external | `scripts/compare.sh` or `all.lua` |
 
 ### Layer 3: Integration Tests
 
-Lua scripts in `tests/` that exercise language features through the
-full pipeline. Each test uses `assert()` to validate behavior.
+Rust integration tests in `tests/` exercise language features through the
+full pipeline. Most call the `rilua` binary via `CARGO_BIN_EXE_rilua` and
+compare stdout, stderr, and exit code.
 
-Organization mirrors the Lua 5.1 Reference Manual. Language tests
-cover Chapter 2 ("The Language"), standard library tests cover
-Chapter 5 ("Standard Libraries").
+- `tests/integration.rs`: end-to-end tests for the CLI, language
+  semantics, and standard libraries.
+- `tests/oracle.rs`: runs the same code in rilua and PUC-Rio and compares
+  output (see Layer 2).
+- `tests/proptest_fuzz.rs`: property tests check that the lexer, parser,
+  compiler, and VM do not panic on arbitrary input.
+- `tests/dynmod.rs`: native module loading (`dynmod` feature).
+- `tests/helpers/oracle.rs`: reference-binary discovery and runners.
 
-**Language tests** (Chapter 2):
-
-| File | Section | Description |
-|------|---------|-------------|
-| `lexical.lua` | 2.1 | Lexical conventions (keywords, names, strings, numbers, comments) |
-| `types.lua` | 2.2 | Values and types, coercion (2.2.1) |
-| `variables.lua` | 2.3 | Global, local, and table field variables |
-| `statements.lua` | 2.4 | Chunks, blocks, assignment, control structures, for loops, local declarations |
-| `expressions.lua` | 2.5 | Arithmetic, relational, logical operators, concatenation, length, precedence, table constructors, function calls, function definitions |
-| `visibility.lua` | 2.6 | Lexical scoping, upvalues, closures |
-| `errors.lua` | 2.7 | error(), pcall, xpcall, error objects, stack traces |
-| `metatables.lua` | 2.8 | Metamethods for arithmetic, comparison, indexing, call, concatenation, length |
-| `environments.lua` | 2.9 | Function environments, setfenv, getfenv |
-| `gc.lua` | 2.10 | Garbage collection, finalizers (2.10.1), weak tables (2.10.2) |
-| `coroutines.lua` | 2.11 | create, resume, yield, wrap, status, error propagation |
-
-**Standard library tests** (Chapter 5):
-
-| File | Section | Description |
-|------|---------|-------------|
-| `stdlib-base.lua` | 5.1 | Base library (assert, type, tonumber, tostring, select, unpack, etc.) |
-| `stdlib-package.lua` | 5.3 | Package/module library (require, module, loaders, etc.) |
-| `stdlib-string.lua` | 5.4 | String library (find, format, gmatch, gsub, etc.) |
-| `stdlib-table.lua` | 5.5 | Table library (concat, insert, remove, sort, maxn) |
-| `stdlib-math.lua` | 5.6 | Math library (abs, floor, ceil, random, sin, cos, etc.) |
-| `stdlib-io.lua` | 5.7 | I/O library (open, read, write, lines, etc.) |
-| `stdlib-os.lua` | 5.8 | OS library (clock, date, time, execute, etc.) |
-| `stdlib-debug.lua` | 5.9 | Debug library (getinfo, getlocal, sethook, traceback, etc.) |
-
-Test infrastructure files: `tests/helpers/mod.rs` (shared utilities),
-`tests/helpers/oracle.rs` (PUC-Rio comparison), `tests/integration.rs`
-(runner), `tests/lua51.rs` (PUC-Rio suite runner).
+Tests are grouped by section comments inside each file rather than by
+separate `.lua` files. The section order follows the Lua 5.1 Reference
+Manual: language semantics first, then the standard libraries.
 
 ### Layer 4: PUC-Rio Official Test Suite
 
@@ -211,8 +192,9 @@ runtime environment before running each test:
 
 #### How rilua Runs These Tests
 
-rilua does **not** run `all.lua` directly. Instead, each test file
-Run each test file individually with two approaches:
+rilua can run `all.lua` directly. Individual file execution is also
+supported and gives clearer failure attribution. Two approaches are
+available:
 
 **Important**: Run tests from the `lua-5.1-tests/` directory.
 Several tests depend on relative paths. `attrib.lua` creates files
@@ -278,7 +260,7 @@ registered:
 | `T.resume` | Resumes a coroutine (no arguments) |
 | `T.d2s` | Converts f64 to 8-byte native-endian string |
 | `T.s2d` | Converts 8-byte native-endian string to f64 |
-| `T.testC` | C API mini-interpreter (28 commands) |
+| `T.testC` | C API mini-interpreter |
 | `T.newuserdata` | Create userdata with given byte size |
 | `T.udataval` | Return unique integer ID for userdata |
 | `T.pushuserdata` | Find/create userdata by its ID |
@@ -330,7 +312,12 @@ end`) are skipped. All four pass with `RILUA_TEST_LIB=1`.
 
 #### Current Status
 
-All 23 files pass: api, attrib, big, calls, checktable, closure, code,
+All 23 files pass through the `all.lua` runner. Run individually,
+22 of 23 pass: `big.lua` needs the coroutine wrapper that `all.lua`
+installs, so it fails on its own in both rilua and PUC-Rio. The
+comparison script reports `big.lua` as failing for both interpreters.
+
+Files: api, attrib, big, calls, checktable, closure, code,
 constructs, db, errors, events, files, gc, literals, locals, main,
 math, nextvar, pm, sort, strings, vararg, verybig.
 
@@ -387,7 +374,8 @@ Every commit must pass:
 ```bash
 cargo fmt -- --check && \
 cargo clippy --all-targets && \
-cargo test && \
+cargo nextest run && \
+cargo deny check && \
 cargo doc --no-deps
 ```
 
@@ -395,8 +383,9 @@ This ensures:
 
 1. Consistent formatting
 2. No lint warnings
-3. All tests pass (unit, integration, oracle, PUC-Rio suite)
-4. Documentation builds without errors
+3. All tests pass (unit, integration, oracle, property)
+4. Dependency policy holds (no new external crates)
+5. Documentation builds without errors
 
 ### Coverage Tracking
 
@@ -405,7 +394,8 @@ Measure test coverage with these methods:
 1. **Feature coverage** -- which Lua 5.1.1 features are implemented
    and tested (tracked in CHANGELOG.md).
 2. **PUC-Rio test suite progress** -- 23 of 23 official test files
-   passing (tracked in CI).
+   passing through `all.lua` (`scripts/compare.sh` runs files
+   individually).
 3. **Oracle comparison count** -- number of Lua snippets verified
    against PUC-Rio output.
 4. **Code coverage** -- `cargo-tarpaulin` or `llvm-cov` for line

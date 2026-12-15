@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "rilua"
-version = "0.1.16"
+version = "0.1.30"
 
 [[package]]
 name = "rilua-example-hello"

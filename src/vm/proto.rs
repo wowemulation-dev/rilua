@@ -116,19 +116,19 @@ mod tests {
     fn proto_new_defaults() {
         let p = Proto::new("test");
         assert_eq!(p.source, "test");
-        assert!(p.code.is_empty());
-        assert!(p.constants.is_empty());
+        assert_eq!(p.code, []);
+        assert_eq!(p.constants, []);
         assert!(p.protos.is_empty());
-        assert!(p.line_info.is_empty());
+        assert_eq!(p.line_info, []);
         assert!(p.local_vars.is_empty());
-        assert!(p.upvalue_names.is_empty());
+        assert_eq!(p.upvalue_names.len(), 0);
         assert_eq!(p.line_defined, 0);
         assert_eq!(p.last_line_defined, 0);
         assert_eq!(p.num_upvalues, 0);
         assert_eq!(p.num_params, 0);
         assert_eq!(p.is_vararg, 0);
         assert_eq!(p.max_stack_size, 2);
-        assert!(p.string_pool.is_empty());
+        assert_eq!(p.string_pool, []);
     }
 
     #[test]

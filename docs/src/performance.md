@@ -13,12 +13,12 @@ performance floor for a Lua 5.1 implementation.
 
 | Property | Value |
 |----------|-------|
-| CPU | AMD Ryzen 7 8840U w/ Radeon 780M Graphics |
-| OS | Fedora Linux 43 (kernel 6.18) |
+| CPU | AMD Ryzen 9 9950X 16-Core |
+| OS | Fedora Linux 45 (kernel 7.3.8) |
 | Rust | Edition 2024, `--release` profile |
 | PUC-Rio | Lua 5.1.1, compiled with `gcc -O2 -DLUA_USE_LINUX` |
 | Runs | 10 per test, median reported |
-| Date | 2026-02-23 |
+| Date | 2026-12-11 |
 
 ### Per-Test Results (ms, median of 10 runs)
 
@@ -27,65 +27,55 @@ individually. `main.lua` and `big.lua` are excluded: `main.lua` tests
 CLI features via `os.execute` (environment-dependent), and `big.lua`
 requires a coroutine wrapper set by `all.lua`.
 
+The timings are wall clock at 1 ms resolution. Tests that finish in
+1-2 ms have coarse ratios; treat those as noise. Rerun
+`scripts/benchmark-tests.sh` on your own hardware for comparable numbers.
+
 | Test | PUC-Rio | rilua | Ratio |
 |------|--------:|------:|------:|
-| gc.lua | 70 | 85 | 1.21x |
-| db.lua | 16 | 30 | 1.88x |
-| calls.lua | 7 | 9 | 1.29x |
-| strings.lua | 3 | 3 | 1.00x |
-| literals.lua | 3 | 3 | 1.00x |
-| attrib.lua | 4 | 4 | 1.00x |
-| locals.lua | 4 | 6 | 1.50x |
-| constructs.lua | 252 | 583 | 2.31x |
-| code.lua | 2 | 2 | 1.00x |
-| nextvar.lua | 13 | 28 | 2.15x |
-| pm.lua | 11 | 11 | 1.00x |
-| api.lua | 3 | 3 | 1.00x |
-| events.lua | 3 | 3 | 1.00x |
-| vararg.lua | 2 | 2 | 1.00x |
-| closure.lua | 5 | 8 | 1.60x |
-| errors.lua | 135 | 148 | 1.10x |
-| math.lua | 5 | 6 | 1.20x |
-| sort.lua | 55 | 98 | 1.78x |
-| verybig.lua | 115 | 217 | 1.89x |
-| files.lua | 12 | 13 | 1.08x |
-| **Sum** | **720** | **1262** | **1.75x** |
+| gc.lua | 47 | 51 | 1.09x |
+| db.lua | 10 | 16 | 1.60x |
+| calls.lua | 3 | 5 | 1.67x |
+| strings.lua | 1 | 1 | 1.00x |
+| literals.lua | 1 | 1 | 1.00x |
+| attrib.lua | 1 | 2 | 2.00x |
+| locals.lua | 2 | 3 | 1.50x |
+| constructs.lua | 167 | 360 | 2.16x |
+| code.lua | 1 | 1 | 1.00x |
+| nextvar.lua | 7 | 17 | 2.43x |
+| pm.lua | 6 | 5 | 0.83x |
+| api.lua | 1 | 1 | 1.00x |
+| events.lua | 1 | 1 | 1.00x |
+| vararg.lua | 1 | 1 | 1.00x |
+| closure.lua | 2 | 5 | 2.50x |
+| errors.lua | 82 | 97 | 1.18x |
+| math.lua | 2 | 3 | 1.50x |
+| sort.lua | 35 | 60 | 1.71x |
+| verybig.lua | 66 | 110 | 1.67x |
+| files.lua | 5 | 5 | 1.00x |
+| **Sum** | **441** | **745** | **1.69x** |
 
 ### Interpretation
 
-rilua is 1.75x slower than PUC-Rio Lua overall. Most tests are within
-1.0-1.5x. Four tests account for the majority of the gap:
+rilua is 1.69x slower than PUC-Rio Lua overall. Most tests have small
+absolute gaps. Large ratios on 1-2 ms tests (attrib, closure, nextvar)
+reflect timing resolution, not a large absolute cost.
 
-- **constructs.lua** (2.31x, +331ms): heavy control-flow constructs,
+Four tests account for about 90 percent of the gap:
+
+- **constructs.lua** (2.16x, +193ms): heavy control-flow constructs,
   deeply nested loops and conditionals. This test stresses the VM
   dispatch loop.
-- **nextvar.lua** (2.15x, +15ms): table iteration (`next`, `pairs`),
-  global table manipulation. Stresses table hash traversal.
-- **verybig.lua** (1.89x, +102ms): large function compilation and
+- **verybig.lua** (1.67x, +44ms): large function compilation and
   execution with many locals and upvalues.
-- **db.lua** (1.88x, +14ms): debug library operations, `getinfo`,
-  `getlocal`, hook management.
-- **sort.lua** (1.78x, +43ms): `table.sort` with comparison callbacks.
+- **sort.lua** (1.71x, +25ms): `table.sort` with comparison callbacks.
   Function call overhead per comparison.
+- **errors.lua** (1.18x, +15ms): protected calls, error objects, and
+  traceback construction.
 
-Tests at or near parity (1.0-1.1x): `strings.lua`, `literals.lua`,
-`attrib.lua`, `code.lua`, `pm.lua`, `api.lua`, `events.lua`,
+Tests at or near parity (1.1x or better): `gc.lua`, `strings.lua`,
+`literals.lua`, `code.lua`, `pm.lua`, `api.lua`, `events.lua`,
 `vararg.lua`, `files.lua`.
-
-### Combined Runner
-
-`bench-all.lua` runs all 20 standalone tests sequentially in a single
-interpreter session (like `all.lua` but without `main.lua`/`big.lua`
-and without the dump/undump `dofile` override).
-
-| Runner | PUC-Rio | rilua | Ratio |
-|--------|--------:|------:|------:|
-| bench-all.lua | 792 | 1529 | 1.93x |
-
-The combined runner is slower than the sum of individual tests (1.93x
-vs 1.75x). Running all tests in a single interpreter session
-accumulates more live objects across test boundaries, increasing GC
-work per cycle.
 
 ### Reproducing
 
@@ -104,7 +94,10 @@ cargo build --release
 
 ## Optimization History
 
-Starting from ~15.4s on the full suite, four optimization phases
+Timings in this section are historical, recorded on an earlier host.
+They are not comparable to the table above.
+
+Starting from ~15.4s on the full suite, five optimization phases
 reduced runtime to ~2.6s (83% total reduction).
 
 ### Phase 1: Lexer and Parser (~7% improvement)
@@ -132,13 +125,13 @@ reduced runtime to ~2.6s (83% total reduction).
 - `CallInfo.is_lua` cache: eliminates arena lookups in traceback
 - 4.9s -> 4.3s
 
-### Phase 4: SoA Sweep Layout (~46% reduction)
+### Phase 4: SoA Sweep Layout (~40% reduction)
 
 - Parallel `Vec<u8>` color array (Structure-of-Arrays layout)
 - Sweep reads 1 byte per slot instead of loading full `Entry<T>` (~72
   bytes for tables)
 - Iterator-based sweep: eliminates per-access bounds checks
-- 4.9s -> 2.6s (10-run median)
+- 4.3s -> 2.6s (10-run median)
 
 ### Phase 5: String Library Hot Path (2026-09-29)
 
@@ -182,16 +175,19 @@ Rejected after measurement (reverted):
 
 ### Generating Flamegraphs
 
-Build with debug symbols in release mode (already configured in
-`Cargo.toml` via `[profile.release] debug = true` if needed):
+The release profile sets `strip = true`, which removes the symbols that
+flamegraphs need. Override it for the profiling run. `cargo flamegraph`
+enables debug info automatically:
 
 ```sh
 # Profile a specific test file
-cargo flamegraph -- -e "dofile('lua-5.1-tests/constructs.lua')"
+CARGO_PROFILE_RELEASE_STRIP=false cargo flamegraph --bin rilua -- \
+  -e "dofile('lua-5.1-tests/constructs.lua')"
 
 # Profile the full test suite
 cd lua-5.1-tests
-RILUA_TEST_LIB=1 cargo flamegraph -- all.lua
+RILUA_TEST_LIB=1 CARGO_PROFILE_RELEASE_STRIP=false \
+  cargo flamegraph --bin rilua -- all.lua
 ```
 
 Flamegraph SVGs are interactive. Open them in a browser to click-zoom
@@ -202,7 +198,7 @@ Generated flamegraphs go in `flamegraphs/` (gitignored).
 ### Using `perf` Directly
 
 ```sh
-cargo build --release
+CARGO_PROFILE_RELEASE_STRIP=false cargo build --release
 perf record -g --call-graph dwarf target/release/rilua lua-5.1-tests/constructs.lua
 perf report
 ```
@@ -241,6 +237,7 @@ cargo build --release
 ```
 
 Arguments:
+
 - `binary`: path to rilua binary (default: `target/release/rilua`)
 - `runs`: number of runs (default: 5)
 
@@ -258,6 +255,7 @@ baseline with a configurable threshold (default 5%).
 If no arguments are given, reads `.perf-baseline` and uses 5%.
 
 The script:
+
 1. Builds release
 2. Runs `bench-puc-rio.sh` with 5 iterations
 3. Compares median against `baseline + baseline * threshold / 100`
@@ -274,7 +272,7 @@ After a confirmed improvement, update the baseline:
 Based on the per-test benchmarks, these areas offer the largest
 potential gains, ordered by impact:
 
-### 1. VM Dispatch (constructs.lua: 2.31x, +331ms)
+### 1. VM Dispatch (constructs.lua: 2.16x, +193ms)
 
 `constructs.lua` is the heaviest test and the largest absolute gap.
 It exercises the main `execute()` loop with deeply nested control flow.
@@ -286,7 +284,7 @@ It exercises the main `execute()` loop with deeply nested control flow.
 - **FORPREP/FORLOOP specialization**: integer-only fast path for
   numeric `for` loops when bounds are integers.
 
-### 2. Table Operations (nextvar.lua: 2.15x, sort.lua: 1.78x)
+### 2. Table Operations (nextvar.lua: 2.43x, sort.lua: 1.71x)
 
 - **Hash traversal**: `next()` and `pairs()` iteration speed.
   `nextvar.lua` hammers these.
@@ -294,7 +292,7 @@ It exercises the main `execute()` loop with deeply nested control flow.
   function per element pair. Reducing function call setup/teardown cost
   would help.
 
-### 3. Compilation (verybig.lua: 1.89x, +102ms)
+### 3. Compilation (verybig.lua: 1.67x, +44ms)
 
 - **AST allocation**: heap-allocated AST nodes dropped after
   compilation. A pool or arena built from `Vec`-based storage could
@@ -302,14 +300,7 @@ It exercises the main `execute()` loop with deeply nested control flow.
 - **Constant folding**: limited constant folding during compilation
   could reduce VM work for arithmetic-heavy code.
 
-### 4. GC Under Sustained Load (bench-all.lua: 1.93x)
-
-The combined runner is 10% slower relative to PUC-Rio than the sum of
-individual tests (1.93x vs 1.75x). This indicates GC overhead grows
-disproportionately with accumulated state. Incremental GC tuning and
-sweep efficiency under high object counts are the targets here.
-
-### 5. Lower-Priority Opportunities
+### 4. Lower-Priority Opportunities
 
 - **String concatenation**: batching consecutive `CONCAT` operations
   to reduce intermediate allocations.

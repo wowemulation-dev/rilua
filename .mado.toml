@@ -16,6 +16,8 @@ exclude = [
   "*.yml",
   "*.yaml",
   "LICENSE.md",
+  # mdbook SUMMARY uses multiple top-level headings by design
+  "docs/src/SUMMARY.md",
 ]
 
 # ── Rule overrides (from .markdownlint.jsonc) ──

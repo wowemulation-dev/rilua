@@ -34,3 +34,5 @@ in Rust.
    suite, behavioral equivalence
 2. [performance.md](performance.md) -- Profiling, benchmarks, regression
    gate, optimization history
+3. [comparison.md](comparison.md) -- Comparison with PUC-Rio, mlua, Luau,
+   and lua-rs

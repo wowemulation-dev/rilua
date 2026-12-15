@@ -107,7 +107,7 @@ fn ceil_log2(n: usize) -> u8 {
     if n <= 1 {
         return 0;
     }
-    (usize::BITS - (n - 1).leading_zeros()) as u8
+    (n - 1).bit_width() as u8
 }
 
 /// Maximum number of bits for the array part.
@@ -840,9 +840,9 @@ impl Table {
 
         // Scan array part from start onward.
         if start < self.array.len() {
-            for i in start..self.array.len() {
-                if !self.array[i].is_nil() {
-                    return Ok(Some((Val::Num((i + 1) as f64), self.array[i])));
+            for (i, entry) in self.array.iter().copied().enumerate().skip(start) {
+                if !entry.is_nil() {
+                    return Ok(Some((Val::Num((i + 1) as f64), entry)));
                 }
             }
         }
@@ -854,8 +854,7 @@ impl Table {
             0
         };
 
-        for i in hash_start..self.nodes.len() {
-            let node = &self.nodes[i];
+        for node in self.nodes.iter().skip(hash_start) {
             if !node.value.is_nil() {
                 return Ok(Some((node.key, node.value)));
             }

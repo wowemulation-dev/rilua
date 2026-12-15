@@ -25,7 +25,7 @@
 // ---------------------------------------------------------------------------
 
 /// Opaque C `FILE` type -- never instantiated, only used as `*mut`.
-pub(crate) enum LibcFile {}
+pub(crate) type LibcFile = core::ffi::c_void;
 
 // ---------------------------------------------------------------------------
 // Portable C functions (identical on all native platforms)
@@ -1088,7 +1088,7 @@ mod tests {
     #[test]
     fn tmpname_succeeds() {
         let name = c_tmpname().expect("c_tmpname should succeed");
-        assert!(!name.is_empty());
+        assert_ne!(name.len(), 0);
         // Clean up the temp file.
         let name_str = std::str::from_utf8(&name).expect("valid utf8");
         let _ = std::fs::remove_file(name_str);

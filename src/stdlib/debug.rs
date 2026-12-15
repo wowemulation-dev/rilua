@@ -1321,8 +1321,7 @@ pub fn db_sethook(state: &mut LuaState) -> LuaResult<u32> {
             .gc
             .string_arena
             .get(r)
-            .map(|s| String::from_utf8_lossy(s.data()).to_string())
-            .unwrap_or_default(),
+            .map_or_default(|s| String::from_utf8_lossy(s.data()).to_string()),
         _ => return Err(bad_argument("sethook", arg_offset + 2, "string expected")),
     };
 
@@ -1424,8 +1423,7 @@ pub fn db_traceback(state: &mut LuaState) -> LuaResult<u32> {
                     .gc
                     .string_arena
                     .get(r)
-                    .map(|s| String::from_utf8_lossy(s.data()).to_string())
-                    .unwrap_or_default();
+                    .map_or_default(|s| String::from_utf8_lossy(s.data()).to_string());
                 Some(s)
             }
             Val::Num(n) => Some(format!("{}", Val::Num(n))),

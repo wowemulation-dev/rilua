@@ -86,8 +86,7 @@ fn check_string(state: &LuaState, name: &str, n: usize) -> LuaResult<String> {
             .gc
             .string_arena
             .get(r)
-            .map(|s| String::from_utf8_lossy(s.data()).to_string())
-            .unwrap_or_default()),
+            .map_or_default(|s| String::from_utf8_lossy(s.data()).to_string())),
         _ => Err(bad_argument(name, n + 1, "string expected")),
     }
 }
@@ -343,8 +342,7 @@ fn loader_lua(state: &mut LuaState) -> LuaResult<u32> {
             .gc
             .string_arena
             .get(r)
-            .map(|s| String::from_utf8_lossy(s.data()).to_string())
-            .unwrap_or_default(),
+            .map_or_default(|s| String::from_utf8_lossy(s.data()).to_string()),
         _ => {
             return Err(simple_error("'package.path' must be a string".to_string()));
         }
@@ -407,8 +405,7 @@ fn loader_c(state: &mut LuaState) -> LuaResult<u32> {
             .gc
             .string_arena
             .get(r)
-            .map(|s| String::from_utf8_lossy(s.data()).to_string())
-            .unwrap_or_default(),
+            .map_or_default(|s| String::from_utf8_lossy(s.data()).to_string()),
         _ => {
             return Err(simple_error("'package.cpath' must be a string".to_string()));
         }
@@ -437,8 +434,7 @@ fn loader_c(state: &mut LuaState) -> LuaResult<u32> {
             .gc
             .string_arena
             .get(r)
-            .map(|s| String::from_utf8_lossy(s.data()).to_string())
-            .unwrap_or_default(),
+            .map_or_default(|s| String::from_utf8_lossy(s.data()).to_string()),
         _ => {
             return Err(simple_error("'package.cpath' must be a string".to_string()));
         }
@@ -476,8 +472,7 @@ fn loader_croot(state: &mut LuaState) -> LuaResult<u32> {
             .gc
             .string_arena
             .get(r)
-            .map(|s| String::from_utf8_lossy(s.data()).to_string())
-            .unwrap_or_default(),
+            .map_or_default(|s| String::from_utf8_lossy(s.data()).to_string()),
         _ => {
             return Err(simple_error("'package.cpath' must be a string".to_string()));
         }
@@ -511,8 +506,7 @@ fn loader_croot(state: &mut LuaState) -> LuaResult<u32> {
             .gc
             .string_arena
             .get(r)
-            .map(|s| String::from_utf8_lossy(s.data()).to_string())
-            .unwrap_or_default(),
+            .map_or_default(|s| String::from_utf8_lossy(s.data()).to_string()),
         _ => {
             return Err(simple_error("'package.cpath' must be a string".to_string()));
         }

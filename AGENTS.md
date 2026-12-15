@@ -6,9 +6,12 @@ file that any AI coding tool can consume.
 
 ## Project Overview
 
-rilua is a from-scratch implementation of **Lua 5.1.1** in Rust, targeting behavioral equivalence with the PUC-Rio reference interpreter. Part of the WoW Emulation project for World of Warcraft addon support.
+rilua is a from-scratch implementation of **Lua 5.1.1** in Rust,
+targeting behavioral equivalence with the PUC-Rio reference interpreter.
+Part of the WoW Emulation project for World of Warcraft addon support.
 
 Key constraints:
+
 - **Zero external dependencies** - only Rust standard library
 - **Lua 5.1.1 semantics** - not 5.2+, not Luau (though Luau is an architecture reference)
 - **Behavioral equivalence** - output must match PUC-Rio Lua 5.1.1 exactly
@@ -65,20 +68,24 @@ cargo nextest run <test_name>        # Run specific test
 cargo nextest run --profile ci       # Run tests with CI profile
 
 # Flamegraph - generate CPU profile
-cargo flamegraph --bin rilua -- test.lua  # Generate flamegraph for interpreter
-cargo flamegraph --bin riluac <file.lua>  # Generate flamegraph for compiler
+# (`strip = true` in the release profile removes symbols; override it.)
+CARGO_PROFILE_RELEASE_STRIP=false cargo flamegraph --bin rilua -- test.lua
+CARGO_PROFILE_RELEASE_STRIP=false cargo flamegraph --bin riluac -- <file.lua>
 ```
 
-Note: Flamegraph requires Linux and perf (install via `sudo apt install linux-perf` on Ubuntu/Debian).
+Note: Flamegraph requires Linux and perf (install via
+`sudo apt install linux-perf` on Ubuntu/Debian). The release profile sets
+`strip = true`, so set `CARGO_PROFILE_RELEASE_STRIP=false` when profiling.
 
 **Note**: The quality gate now includes `cargo deny check` to enforce the zero-dependency policy.
 
 ### Zero-Dependency Policy
 
 No production dependencies. Dev-dependencies require justification
-(currently only `flamegraph`). `cargo-deny` enforces this via
-`deny.toml` (banned crates, license allowlist, single-version policy).
-See `deny.toml` for details.
+(currently `criterion`, `flamegraph`, and `proptest`). `cargo-deny`
+enforces this via `deny.toml` (banned crates, license allowlist,
+single-version policy). `exclude-dev = true` means dev-dependencies are
+not scanned. See `deny.toml` for details.
 
 **Important**: Always use `--bin rilua` or `--bin riluac` with `cargo run`.
 The crate has two binaries and no `default-run`, so `cargo run` without
@@ -89,6 +96,7 @@ The crate has two binaries and no `default-run`, so `cargo run` without
 Set up the reference Lua 5.1.1 implementation for comparison and testing:
 
 **Full Reproducible Setup Script**:
+
 ```bash
 #!/bin/bash
 # Script to download, verify, unpack, and compile Lua 5.1.1
@@ -181,6 +189,7 @@ echo "  cargo run --bin rilua -- -e 'test code'  # rilua"
 ```
 
 **Quick One-Liner Setup**:
+
 ```bash
 # Download, verify, unpack, and compile in one command
 curl -fsSL https://lua.org/ftp/lua-5.1.1.tar.gz -o lua-5.1.1.tar.gz && \
@@ -238,11 +247,14 @@ documentation.
 ### Value Types
 
 The main value enum is `Val` in `src/vm/value.rs`. Variants include:
-- `Nil`, `Bool(bool)`, `Number(f64)` - primitives
-- `String(GcRef<String>)` - interned strings
+
+- `Nil`, `Bool(bool)`, `Num(f64)` - primitives
+- `Str(GcRef<LuaString>)` - interned strings
 - `Table(GcRef<Table>)` - tables
-- `Function(Function)` - functions (closure or C function)
-- `Thread(GcRef<Thread>)` - coroutines
+- `Function(GcRef<Closure>)` - closures (Lua or Rust)
+- `Userdata(GcRef<Userdata>)` - full userdata
+- `Thread(GcRef<LuaThread>)` - coroutines
+- `LightUserdata(usize)` - host values, not GC-managed
 
 ## Lint Configuration
 
@@ -253,6 +265,7 @@ The main value enum is `Val` in `src/vm/value.rs`. Variants include:
 - Targeted allows for VM/compiler-specific patterns (casts, enum glob use)
 
 **Implications**:
+
 - Must handle errors explicitly with `Result` - no `unwrap()` or `expect()` in non-test code
 - Use `?` operator for error propagation
 - Test code can use `#[allow(clippy::unwrap_used)]` for assertions
@@ -265,13 +278,16 @@ Located in each module via `#[cfg(test)] mod tests` blocks. Test internal functi
 
 ### Integration Tests
 
-Located in `tests/` directory. Run Lua files through the full pipeline and use `assert()` to validate behavior.
+Located in `tests/` directory. Run Lua files through the full pipeline
+and use `assert()` to validate behavior.
 
 ### Oracle Comparison Tests
 
-Framework in `tests/helpers/oracle.rs`. Runs the same Lua code in both rilua and PUC-Rio Lua 5.1.1, comparing stdout/stderr/exit code.
+Framework in `tests/helpers/oracle.rs`. Runs the same Lua code in both
+rilua and PUC-Rio Lua 5.1.1, comparing stdout/stderr/exit code.
 
 Requires reference Lua binary:
+
 - Environment variable: `LUA_REFERENCE_BIN`
 - Default path: `./lua-5.1.1/src/lua`
 
@@ -282,7 +298,9 @@ Compile Lua snippets with both rilua and `luac -l`, comparing instruction output
 ### PUC-Rio Test Suite
 
 Official Lua 5.1.1 test files in `./lua-5.1-tests/` (from official tarball).
-All 23/23 PUC-Rio tests pass. See `docs/src/testing.md` for details.
+All 23/23 pass through `all.lua`; `big.lua` requires the coroutine
+wrapper that `all.lua` installs and fails when run standalone (in both
+rilua and PUC-Rio). See `docs/src/testing.md` for details.
 
 ## CLI Specification
 
@@ -329,6 +347,7 @@ After running the setup script above, PUC-Rio binaries are at
 tests use `LUA_REFERENCE_BIN` (see [Oracle Comparison Tests](#oracle-comparison-tests)).
 
 **PUC-Rio luac usage** (not riluac):
+
 - `luac -l script.lua` - list bytecode instructions
 - `luac -l -l script.lua` - list with constants and locals
 - `luac -o out.luac script.lua` - compile to bytecode
@@ -336,10 +355,11 @@ tests use `LUA_REFERENCE_BIN` (see [Oracle Comparison Tests](#oracle-comparison-
 ### Official Test Suite
 
 The official test suite is available for comparison:
-- **Download URL**: https://www.lua.org/tests/lua5.1-tests.tar.gz
+
+- **Download URL**: <https://www.lua.org/tests/lua5.1-tests.tar.gz>
 - **SHA256**: `49e4ca6561f82ea605908c5041ab5fad66ed9930fa0686675bd51b02767f18ad`
 - **Location**: `./lua-5.1-tests/` (git-ignored)
-- **Documentation**: https://lua.org/tests/
+- **Documentation**: <https://lua.org/tests/>
 
 ```bash
 # Download test suite
@@ -470,7 +490,7 @@ builds the book automatically on push via `.readthedocs.yaml`.
 ### GitHub Pages (WASM Demo)
 
 The `gh-pages` branch hosts the WASM demo at
-https://wowemulation-dev.github.io/rilua/. It is an orphan branch
+<https://wowemulation-dev.github.io/rilua/>. It is an orphan branch
 containing only the built demo files (`index.html` + `pkg/`).
 
 **Updating the demo after changes to rilua or the demo source:**
@@ -592,7 +612,7 @@ also verify no regression:
 
 ## MediaWiki (WoW Wiki)
 
-A MediaWiki instance is available at https://wowwiki.k8s.kogito.corp/
+A MediaWiki instance is available at <https://wowwiki.k8s.kogito.corp/>
 for documenting Blizzard NGDP, World of Warcraft Classic internals, and
 related technical research.
 

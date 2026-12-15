@@ -1,5 +1,6 @@
 # Cargo-deny configuration for rilua
-# Tailored for a project with zero external dependencies (dev-only: flamegraph)
+# Tailored for a project with zero external dependencies
+# (dev-only: criterion, flamegraph, proptest)
 # Policy: prevent any new external dependencies from being introduced
 
 [graph]
@@ -11,7 +12,7 @@ targets = [
     "aarch64-apple-darwin",
     "x86_64-pc-windows-msvc",
 ]
-# Exclude dev-dependencies from checks (criterion, flamegraph)
+# Exclude dev-dependencies from checks (criterion, flamegraph, proptest)
 exclude-dev = true
 
 [output]
@@ -84,7 +85,7 @@ confidence-threshold = 0.93
 # Warn about unused licenses - no pre-allowed licenses for future use
 unused-allowed-license = "warn"
 
-# No license exceptions - only flamegraph (dev-only) is allowed
+# No license exceptions
 exceptions = []
 
 [licenses.private]

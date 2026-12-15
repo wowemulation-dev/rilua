@@ -60,10 +60,12 @@ Benefits of the AST phase:
 ```text
 src/
   lib.rs              Public API (Lua struct, traits, types)
+  api.rs              LuaApi / LuaApiMut traits (trait-based operations)
   error.rs            Error types (syntax, runtime, argument)
   conversion.rs       IntoLua/FromLua trait implementations
   handles.rs          Table/Function/Thread/AnyUserData handle types
   platform.rs         Centralized FFI declarations (raw extern "C")
+  dynmod.rs           Native Rust module loading (`dynmod` feature)
   bin/
     rilua.rs          Standalone interpreter (matches lua.c)
     riluac.rs         Bytecode compiler/lister (matches luac)
@@ -116,7 +118,7 @@ src/
 | Compilation pipeline | Lexer -> Parser -> AST -> Compiler | Separation of concerns, testability |
 | Instruction set | PUC-Rio's 38 opcodes as Rust enums | Behavioral equivalence, type safety |
 | Value representation | Rust enum (Val) | Type safety, pattern matching |
-| Garbage collection | Arena with generational indices | Zero unsafe, mark-sweep |
+| Garbage collection | Arena with generational indices | Safe Rust, mark-sweep |
 | Tables | Array + hash dual representation | Performance, PUC-Rio compatibility |
 | Strings | Interned with cached hash | Pointer equality, O(1) comparison |
 | Closures and upvalues | Open/closed upvalue model | PUC-Rio semantics |
@@ -124,7 +126,7 @@ src/
 | Public API | Trait-based, Rust-idiomatic | Ergonomic embedding ([api.md](api.md)) |
 | Standard library | Modular, per-library files | Independent testing, optional loading ([stdlib.md](stdlib.md)) |
 | Call stack | Dynamic CallInfo array | Separate from value stack, index-based |
-| Metatables | PUC-Rio 5.1.1 dispatch semantics | 17 metamethods, type coercion rules |
+| Metatables | PUC-Rio 5.1.1 dispatch semantics | Metamethod set and type coercion rules |
 | Coroutines | Threads with shared GC heap | Independent stacks, cooperative multithreading |
 | Testing strategy | Spec-driven, multi-layer | Correctness assurance ([testing.md](testing.md)) |
 | Platform abstraction | Centralized FFI with WASM stubs | Cross-platform without conditional code in consumers ([wasm.md](wasm.md)) |

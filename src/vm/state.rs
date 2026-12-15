@@ -1532,7 +1532,7 @@ mod tests {
     #[test]
     fn new_state_no_open_upvalues() {
         let state = LuaState::new();
-        assert!(state.open_upvalues.is_empty());
+        assert_eq!(state.open_upvalues, []);
     }
 
     #[test]

@@ -525,8 +525,7 @@ fn wrap_aux(state: &mut LuaState) -> LuaResult<u32> {
                         .gc
                         .string_arena
                         .get(r)
-                        .map(|s| String::from_utf8_lossy(s.data()).to_string())
-                        .unwrap_or_default();
+                        .map_or_default(|s| String::from_utf8_lossy(s.data()).to_string());
                     let full = format!("{where_prefix}{original}");
                     Val::Str(state.gc.intern_string(full.as_bytes()))
                 }
@@ -540,8 +539,7 @@ fn wrap_aux(state: &mut LuaState) -> LuaResult<u32> {
                     .gc
                     .string_arena
                     .get(r)
-                    .map(|s| String::from_utf8_lossy(s.data()).to_string())
-                    .unwrap_or_default(),
+                    .map_or_default(|s| String::from_utf8_lossy(s.data()).to_string()),
                 _ => format!("{final_val}"),
             };
             Err(LuaError::Runtime(RuntimeError {

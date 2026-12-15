@@ -8,7 +8,7 @@ browser -- no server-side processing.
 
 ## Prerequisites
 
-- Rust toolchain (1.92+) with the `wasm32-unknown-unknown` target
+- Rust toolchain (1.98+) with the `wasm32-unknown-unknown` target
 - [wasm-pack](https://rustwasm.github.io/wasm-pack/installer/)
 
 Install both if you haven't already:
@@ -77,7 +77,7 @@ pub fn eval_lua(code: &str) -> String
 
 ## Project Structure
 
-```
+```text
 examples/wasm-demo/
 ├── Cargo.toml    # cdylib crate, depends on rilua + wasm-bindgen
 ├── src/

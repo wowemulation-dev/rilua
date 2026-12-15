@@ -1408,7 +1408,10 @@ impl Compiler {
                     return false;
                 }
                 // PUC-Rio uses explicit arithmetic; mul_add can differ on some FPUs.
-                v1 - (v1 / v2).floor() * v2
+                #[allow(clippy::suboptimal_flops)]
+                {
+                    v1 - (v1 / v2).floor() * v2
+                }
             }
             OpCode::Pow => v1.powf(v2),
             OpCode::Unm => -v1,
@@ -2858,14 +2861,14 @@ mod tests {
         assert_eq!(proto.num_params, 0);
         assert_eq!(proto.is_vararg, 2);
         // Should have at least the final RETURN
-        assert!(!proto.code.is_empty());
+        assert_ne!(proto.code.len(), 0);
     }
 
     #[test]
     fn return_no_values() {
         let proto = compile(b"return", "test").unwrap();
         // Should have RETURN 0,1 (from the return) + RETURN 0,1 (from finish_main)
-        assert!(!proto.code.is_empty());
+        assert_ne!(proto.code.len(), 0);
         let instr = Instruction::from_raw(proto.code[0]);
         assert_eq!(instr.opcode(), OpCode::Return);
     }
@@ -3290,7 +3293,7 @@ mod tests {
         let ops = opcodes(&proto);
         assert!(ops.contains(&OpCode::LoadK));
         // Constant pool should have at least one entry (the string placeholder)
-        assert!(!proto.constants.is_empty());
+        assert_ne!(proto.constants.len(), 0);
     }
 
     #[test]

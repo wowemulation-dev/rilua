@@ -109,7 +109,7 @@ metamethod: numbers use `"%.14g"` format, booleans produce
 are discarded). The error handler receives the original error object
 and its return value becomes the error returned by `xpcall`.
 
-### Coroutine Library (`stdlib/base.rs`)
+### Coroutine Library (`stdlib/coroutine.rs`)
 
 | Function | Notes |
 |----------|-------|
@@ -329,10 +329,8 @@ is empty"` if the range is invalid. Uses C `rand()` equivalent
 must be convertible to integer.
 
 **`math.min(...)` / `math.max(...)`** — requires at least 1 argument.
-NaN asymmetry: return NaN if it appears first. Skip NaN that
+NaN asymmetry: return NaN if it appears first; skip NaN that
 appears later (since `NaN < x` and `NaN > x` are both false).
-appears later, it is skipped (since `NaN < x` and `NaN > x` are
-both false).
 
 **`math.frexp(x)`** — returns 2 values: mantissa `m` and integer
 exponent `e` where `x = m * 2^e` and `0.5 <= |m| < 1`.

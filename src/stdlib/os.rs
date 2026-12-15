@@ -595,7 +595,7 @@ mod tests {
     #[test]
     fn c_tmpname_creates_file() {
         let name = c_tmpname().expect("c_tmpname should succeed");
-        assert!(!name.is_empty());
+        assert_ne!(name.len(), 0);
         let name_str = std::str::from_utf8(&name).expect("valid utf8");
         let _ = std::fs::remove_file(name_str);
     }

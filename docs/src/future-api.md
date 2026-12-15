@@ -66,38 +66,19 @@ impl Function {
 }
 ```
 
-This depends on tuple impls for `IntoLuaMulti` / `FromLuaMulti`
-(see below).
-
-## Tuple Multi-Value Conversions
-
-Currently `IntoLuaMulti` and `FromLuaMulti` are only implemented for
-`Vec<Val>` and `()`. Tuple impls would enable ergonomic multi-argument
-and multi-return patterns:
-
-```text
-// Implemented for tuples up to reasonable arity:
-impl<A: IntoLua, B: IntoLua> IntoLuaMulti for (A, B) { ... }
-impl<A: FromLua, B: FromLua> FromLuaMulti for (A, B) { ... }
-// ... up to 8 or 12 elements
-```
-
-This enables patterns like:
-
-```text
-let (name, age): (String, f64) = lua.call(func, ("query", 42))?;
-```
+This would build on the tuple `IntoLuaMulti` / `FromLuaMulti` impls that
+already exist (arity 1 to 8).
 
 ## Container Conversions
 
 Additional `IntoLua` / `FromLua` implementations for standard Rust
-container types:
+container types. `Option<T>` and tuple multi-value conversions are
+already implemented; the items below are not.
 
 | Rust Type | Lua Type | Notes |
 |-----------|----------|-------|
 | `Vec<T>` | table (sequence) | Keys are 1-indexed integers |
 | `HashMap<K, V>` | table | Key and value types must implement traits |
-| `Option<T>` | T or nil | `None` maps to nil, `Some(v)` maps to v |
 
 ```text
 impl<T: IntoLua> IntoLua for Vec<T> { ... }
@@ -105,9 +86,6 @@ impl<T: FromLua> FromLua for Vec<T> { ... }
 
 impl<K: IntoLua + Eq + Hash, V: IntoLua> IntoLua for HashMap<K, V> { ... }
 impl<K: FromLua + Eq + Hash, V: FromLua> FromLua for HashMap<K, V> { ... }
-
-impl<T: IntoLua> IntoLua for Option<T> { ... }
-impl<T: FromLua> FromLua for Option<T> { ... }
 ```
 
 ## Trait-Based Table Access
@@ -230,16 +208,14 @@ a closure that captures `&mut Lua` instead of `&mut LuaState`.
 
 These enhancements improve the embedding experience but are not
 required for Lua 5.1.1 compatibility. They should be implemented
-after the PUC-Rio test suite passes (Phase 9e).
+after the PUC-Rio test suite passes.
 
 Suggested implementation order:
 
-1. Container conversions (`Vec<T>`, `HashMap`, `Option<T>`) --
-   standalone, no dependencies
-2. Tuple `IntoLuaMulti` / `FromLuaMulti` -- standalone, enables
-   later items
-3. Trait-based table access (`Table::get<K,V>`, `Table::set<K,V>`)
-4. Closure-based function creation (`create_function`)
-5. Trait-based call/resume (`Lua::call<A,R>`, `Thread::resume<A,R>`)
-6. Native function helpers (`check_arg`, `push`)
-7. UserData trait (depends on 2, 4, 5)
+1. Container conversions (`Vec<T>`, `HashMap`) --
+   standalone, no dependencies (`Option<T>` and tuples are done)
+2. Trait-based table access (`Table::get<K,V>`, `Table::set<K,V>`)
+3. Closure-based function creation (`create_function`)
+4. Trait-based call/resume (`Lua::call<A,R>`, `Thread::resume<A,R>`)
+5. Native function helpers (`check_arg`, `push`)
+6. UserData trait (depends on 3, 4, 5)

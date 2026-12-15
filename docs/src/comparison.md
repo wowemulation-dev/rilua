@@ -11,10 +11,10 @@ performance, API design, and trade-offs.
 | **Language** | Rust | C | Rust (FFI to C) | C++ | Rust |
 | **Lua Version** | 5.1.1 | 5.1 - 5.5 | 5.1 - 5.5, Luau | 5.1 derivative | 5.5 |
 | **Type** | Native interpreter | Reference impl | Binding layer | Native interpreter | Native interpreter |
-| **License** | MIT | MIT | MIT | MIT | MIT |
-| **Dependencies** | 0 | 0 (libc) | 7+ runtime | 0 (C++ stdlib) | 5 runtime |
-| **WASM** | `wasm32-unknown-unknown` | No | `wasm32-unknown-emscripten` | No | `wasm32-unknown-unknown` |
-| **Unsafe Code** | libc FFI + dynmod | N/A (C) | Extensive (FFI) | N/A (C++) | ~400 blocks |
+| **License** | MIT OR Apache-2.0 | MIT | MIT | MIT | MIT |
+| **Dependencies** | 0 runtime | 0 (libc) | 7+ runtime | 0 (C++ stdlib) | 5 runtime |
+| **WASM** | `wasm32-unknown-unknown` | No | `wasm32-unknown-unknown` (WASI runtime) | No | `wasm32-unknown-unknown` |
+| **Unsafe Code** | libc FFI, `send` impls, dynmod, T module | N/A (C) | Extensive (FFI) | N/A (C++) | ~400 blocks |
 | **Nightly Rust** | No | N/A | No | N/A | Yes |
 
 ## Architecture
@@ -26,12 +26,14 @@ Pipeline: Lexer -> Parser -> AST -> Compiler -> Bytecode -> VM.
 38 register-based opcodes matching PUC-Rio's instruction set. Values
 are a Rust enum (`Val`) with GcRef indices into typed arenas. Arena-based
 incremental mark-sweep GC with generational indices. The GC, compiler,
-and VM data structures are safe Rust; `unsafe` is confined to libc FFI
-calls and `dynmod` module loading. Errors propagate via `Result<T, LuaError>` --
+and VM data structures are safe Rust; `unsafe` is limited to libc FFI
+wrappers, the `send` feature's trait impls, `dynmod` module loading, and
+the test-only T module. Errors propagate via `Result<T, LuaError>` --
 no `setjmp`/`longjmp`, no panics in library code.
 
-Protos (compiled function bodies) are reference-counted (`Rc<Proto>`)
-rather than GC-managed, reducing GC traversal cost for immutable data.
+Protos (compiled function bodies) are reference-counted (`Rc<Proto>`,
+or `Arc<Proto>` with the `send` feature) rather than GC-managed,
+reducing GC traversal cost for immutable data.
 
 ### PUC-Rio Lua
 
@@ -105,20 +107,21 @@ Optional: `serde`/`serde_json` for JSON support.
 | Implementation | vs PUC-Rio 5.1 (interpreted) | Notes |
 |---|---|---|
 | **PUC-Rio Lua 5.1** | 1.0x (baseline) | C, `-O2` |
-| **rilua** | ~1.7x slower | Pure Rust, `--release`, FFI + dynmod |
+| **rilua** | ~1.7x slower | Pure Rust, `--release` |
 | **lua-rs** | ~1.2x slower | Rust, `--release`, nightly, ~400 unsafe |
 | **mlua** | ~1.0x (wraps PUC-Rio) | FFI overhead at boundaries only |
 | **Luau (interpreted)** | Faster than PUC-Rio | Optimized dispatch, inline caching |
 | **Luau (native codegen)** | 1.5-2.5x faster than Luau interpreted | x64/ARM64 only |
 
-Measured on AMD Ryzen 7 8840U, release builds, median of 10 runs.
-Sum of 20 individual PUC-Rio test files: PUC-Rio 696ms, rilua
-1167ms, mlua 211ms (8 tests that passed).
+Measured on AMD Ryzen 9 9950X, release builds, median of 10 runs.
+See [performance.md](performance.md) for the per-test table. mlua matched
+PUC-Rio within noise but passed only 8 of the 20 tests (its C module
+loaders failed).
 
 rilua's overhead comes from four areas: VM dispatch loop
-(`constructs.lua` 2.26x), table hash traversal (`nextvar.lua` 2.0x),
-compilation cost (`verybig.lua` 1.87x), and function call overhead
-in sorting callbacks (`sort.lua` 1.76x). Tests that do not stress
+(`constructs.lua` 2.16x), table hash traversal (`nextvar.lua` 2.43x),
+compilation cost (`verybig.lua` 1.67x), and function call overhead
+in sorting callbacks (`sort.lua` 1.71x). Tests that do not stress
 these paths run at or near parity.
 
 lua-rs's closer-to-C performance reflects its one-to-one port
@@ -154,17 +157,20 @@ total runtime (e.g., configuration evaluation, scripting hooks), the
 
 Minimal Lua scripts that run on incomplete implementations too:
 
-| Test | PUC-Rio | rilua | lua-rs | mlua | lua-in-rust |
-|---|---:|---:|---:|---:|---:|
-| fib.lua (recursive fib(35)) | 670ms | 1751ms (2.61x) | 900ms (1.34x) | 652ms (1.01x) | 3784ms (5.85x) |
-| loop.lua (1M iterations) | 6ms | 15ms (2.50x) | 7ms (1.17x) | 7ms (1.17x) | 22ms (3.67x) |
-| tables.lua (100K insert+read) | 5ms | 9ms (1.80x) | 6ms (1.20x) | 5ms (1.00x) | 23ms (4.60x) |
-| closures.lua (500K calls) | 14ms | 45ms (3.21x) | 19ms (1.36x) | 13ms (1.00x) | --- |
-| nested_loops.lua (1Mx1K) | 11ms | 28ms (2.55x) | 9ms (0.82x) | 11ms (1.22x) | 34ms (3.78x) |
+| Test | PUC-Rio | rilua | mlua | lua-in-rust |
+|---|---:|---:|---:|---:|
+| fib.lua (recursive fib(35)) | 647ms | 1629.5ms (2.52x) | 652ms (1.01x) | 3784ms (5.85x) |
+| loop.lua (1M iterations) | 6ms | 14ms (2.33x) | 7ms (1.17x) | 22ms (3.67x) |
+| tables.lua (100K insert+read) | 5ms | 7.5ms (1.50x) | 5ms (1.00x) | 23.5ms (4.70x) |
+| closures.lua (500K calls) | 13ms | 38ms (2.92x) | 13ms (1.00x) | --- |
+| nested_loops.lua (1Mx1K) | 9.5ms | 24ms (2.53x) | 11ms (1.16x) | 34.5ms (3.63x) |
 
-Ratios are vs PUC-Rio. lua-in-rust could not run closures.lua
-(runtime crash on upvalue access). lua-rs requires nightly Rust.
-Benchmark script and runner: `scripts/benchmark-implementations.sh`.
+Medians of 10 runs from `benchmark-results.csv`. Ratios are vs PUC-Rio.
+lua-in-rust could not run closures.lua (runtime crash on upvalue
+access). lua-rs requires nightly Rust and has no rows in the CSV; the
+benchmark script supports it (`lua_rs` target). Benchmark script and
+runner: `scripts/benchmark-implementations.sh`. Wall-clock numbers
+depend on the host; rerun the script to compare on your hardware.
 
 ## Rust API
 
@@ -189,11 +195,12 @@ fn add(state: &mut LuaState) -> LuaResult<u32> {
 }
 lua.register_function("add", add)?;
 
-// UserData
-lua.create_typed_userdata::<MyType>(value)?;
+// UserData (type_name selects a cached metatable)
+lua.create_typed_userdata::<MyType>(value, "MyType")?;
 ```
 
 Key characteristics:
+
 - Handle types (`Table`, `Function`, `Thread`, `AnyUserData`) are
   `Copy` -- they are u32 indices into GC arenas
 - `IntoLua` / `FromLua` traits for type conversion
@@ -229,6 +236,7 @@ impl UserData for MyType {
 ```
 
 Key characteristics:
+
 - Closures as Lua functions (captures state, not just `fn` pointers)
 - `UserData` trait with method/field registration
 - `Scope` for non-`'static` borrows in callbacks
@@ -272,6 +280,7 @@ vm.register_async("fetch", |args| async move {
 ```
 
 Key characteristics:
+
 - `LuaVM` as the main state object
 - `LuaValue` enum for Lua values
 - `TableBuilder` for fluent table construction
@@ -293,7 +302,7 @@ Key characteristics:
 | Module authoring | No | Yes (proc macro) | No |
 | Handle model | Copy indices | Reference-counted | Value-based |
 | Error type | `LuaError` enum | `mlua::Error` enum | `LuaError` / `LuaFullError` |
-| Dependencies | 0 | 7+ | 5 |
+| Dependencies | 0 runtime | 7+ | 5 |
 | C compiler needed | No | Yes (vendored) or system Lua | No |
 | Nightly Rust | No | No | Yes |
 
@@ -314,7 +323,7 @@ requires no C compiler but does require nightly Rust.
 
 | | rilua | mlua | lua-rs | Luau |
 |---|---|---|---|---|
-| **Unsafe in core** | None | Extensive (FFI) | ~400 blocks | N/A (C++) |
+| **Unsafe in core** | libc FFI, `send` impls, dynmod, T module | Extensive (FFI) | ~400 blocks | N/A (C++) |
 | **User-facing unsafe** | None | None (normal usage) | None | N/A |
 | **Error model** | `Result<T>` | `Result<T>` (wraps longjmp) | `Result<T>` | longjmp (C++) |
 | **GC safety** | Generational indices | C GC + prevent-collection guards | GC object pointers (unsafe) | C++ GC |
@@ -385,8 +394,9 @@ state and use `Send` to allow moving the state between threads.
 
 - **Zero dependencies**: no C compiler, no system libraries, no
   `pkg-config`, no nightly Rust
-- **Safe memory model**: the GC, compiler, and VM data structures
-  contain zero `unsafe`; FFI is confined to libc calls and `dynmod`
+- **Safe data structures**: the compiler and core VM/GC structures are
+  safe Rust; `unsafe` is limited to FFI wrappers, `send` impls, dynmod,
+  and the test module
 - **Behavioral equivalence with PUC-Rio 5.1**: bytecode-compatible,
   same 38 opcodes, same GC states, same stdlib edge cases
 - **`Send` support**: feature-gated `Send` for multi-threaded
@@ -431,8 +441,9 @@ state and use `Send` to allow moving the state between threads.
   legacy Lua code)
 - You want zero external dependencies and no C toolchain
 - You are targeting `wasm32-unknown-unknown`
-- Memory safety guarantees in the interpreter matter (safe GC and
-  compiler; `unsafe` confined to libc FFI and `dynmod`)
+- Memory safety guarantees in the interpreter matter (safe compiler and
+  core data structures; `unsafe` limited to FFI wrappers, `send` impls,
+  dynmod, and the test module)
 - You need `Send` support for multi-threaded embedding
 - The embedding scenario has modest performance requirements (scripting
   hooks, configuration, game logic at moderate scale)

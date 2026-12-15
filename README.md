@@ -10,7 +10,7 @@ A Rust implementation of [Lua 5.1.1](https://lua.org/manual/5.1/).
 [![Sponsor](https://img.shields.io/github/sponsors/danielsreichenbach?logo=github&style=flat-square)](https://github.com/sponsors/danielsreichenbach)
 [![CI Status](https://github.com/wowemulation-dev/rilua/workflows/CI/badge.svg)](https://github.com/wowemulation-dev/rilua/actions)
 [![docs.rs](https://img.shields.io/docsrs/rilua)](https://docs.rs/rilua)
-[![Rust Version](https://img.shields.io/badge/rust-1.92+-orange.svg)](https://www.rust-lang.org)
+[![Rust Version](https://img.shields.io/badge/rust-1.98+-orange.svg)](https://www.rust-lang.org)
 [![Crates.io Version](https://img.shields.io/crates/v/rilua)](https://crates.io/crates/rilua)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE-APACHE)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE-MIT)
@@ -41,6 +41,10 @@ rilua targets the World of Warcraft emulation ecosystem:
 - **Addon compatibility testing** -- Automated test harness for verifying
   addons against the Lua 5.1.1 spec
 
+The WoW-specific layer (taint model, `bit` library, global aliases) is
+planned but not implemented yet. rilua currently provides the PUC-Rio
+Lua 5.1.1 baseline those layers build on.
+
 It also serves as an embeddable Lua 5.1.1 interpreter for Rust applications
 and as a readable reference implementation for studying Lua internals.
 See `docs/src/use-cases.md` for details.
@@ -56,9 +60,10 @@ Add it to a project with `rilua = "0.1"` in Cargo.toml. You do not need a
 C compiler, system libraries, `pkg-config`, or vendored C source. mlua pulls in
 7+ runtime crates plus the C Lua source.
 
-**Correctness-first memory model.** The garbage collector, compiler, and VM
-data structures contain zero `unsafe` blocks. `unsafe` is confined to libc
-FFI calls (declared in `platform.rs`) and `dynmod` module loading. The
+**Correctness-first memory model.** The compiler and the core VM and GC
+data structures are safe Rust. `unsafe` appears only in libc FFI wrappers
+(`platform.rs`), the `send` feature's `Send`/`Sync` impls, `dynmod` module
+loading, and the test-only T module. The
 arena-based GC uses generational indices (`GcRef<T>` = two `u32`s) with
 validation on every access. Stale references return errors, not corrupted
 memory. mlua acknowledges containing "a huge amount of unsafe code". That
@@ -76,15 +81,15 @@ with `.traceback: Vec<TraceEntry>`. Pattern-match on error variants
 instead of parsing `"stdin:3: ')' expected"` out of a string.
 
 **Native WASM support.** rilua compiles to `wasm32-unknown-unknown`
-directly. mlua only supports `wasm32-unknown-emscripten` (requires the
-Emscripten toolchain) because it links C source that depends on libc.
+directly, with no C runtime. mlua can target `wasm32-unknown-unknown` too,
+but it links a WASI C runtime and needs the matching host imports.
 
 **Rust-native modules instead of C modules.** With the `dynmod` feature,
 `package.loadlib` loads Rust `cdylib` crates compiled against rilua's
 ABI. Module authors write Rust, not C. The host validates the
 `RiluaModuleInfo` struct for version compatibility. It wraps entry point
-calls in `catch_unwind` to convert panics to Lua errors.
-Code does not use raw pointer juggling. Code does not manage the stack by hand.
+calls in `catch_unwind` to convert panics to Lua errors. Module code
+does not juggle raw pointers or manage the stack by hand.
 
 **Send without mutex overhead.** rilua's `send` feature makes `Lua: Send`
 by observing that `GcRef` values are `u32` indices -- trivially `Send`.
@@ -97,7 +102,7 @@ validity at access time. mlua handles carry a `'lua` lifetime and
 can't outlive the borrow of the Lua state.
 
 **Performance.** rilua runs about 1.7 times slower than PUC-Rio on the
-suite (measured on AMD Ryzen 7 8840U, release mode, median of 10 runs).
+suite (release mode, median of 10 runs; see `docs/src/performance.md`).
 For workloads where Lua execution is a small fraction of total runtime
 (configuration, scripting hooks, game logic), this overhead is not
 noticeable.
@@ -191,9 +196,10 @@ rilua implements all Lua 5.1.1 language features:
 - Functions: closures, varargs (`...`), multiple return values, tail calls,
   method syntax (`obj:method()`)
 - Tables: array and hash parts, constructors (`{1, 2, key = "val"}`)
-- Metatables: all 17 metamethods (`__index`, `__newindex`, `__call`,
-  `__add`, `__sub`, `__mul`, `__div`, `__mod`, `__pow`, `__unm`, `__eq`,
-  `__lt`, `__le`, `__concat`, `__len`, `__gc`, `__tostring`)
+- Metatables: all metamethods (`__index`, `__newindex`, `__mode`,
+  `__call`, `__add`, `__sub`, `__mul`, `__div`, `__mod`, `__pow`,
+  `__unm`, `__eq`, `__lt`, `__le`, `__concat`, `__len`, `__gc`,
+  `__tostring`)
 - String metatable: method syntax (`("hello"):upper()`)
 - Coroutines: `create`, `resume`, `yield`, `wrap`, `status`, `running`
 - Environments: `setfenv`/`getfenv`, per-closure global tables
@@ -202,18 +208,18 @@ rilua implements all Lua 5.1.1 language features:
 
 ### Standard Libraries
 
-All 9 standard libraries with all functions:
+All 9 standard libraries (`debug.debug` is a stub):
 
 | Library | Functions | Notes |
 |---------|-----------|-------|
-| base | 29 | `print`, `assert`, `type`, `tostring`, `tonumber`, `pairs`, `ipairs`, `next`, `select`, `unpack`, `pcall`, `xpcall`, `error`, `loadstring`, `loadfile`, `dofile`, `load`, `setmetatable`, `getmetatable`, `rawget`, `rawset`, `rawequal`, `setfenv`, `getfenv`, `collectgarbage`, `newproxy`, `_G`, `_VERSION` |
-| string | 14 | `len`, `byte`, `char`, `sub`, `rep`, `reverse`, `lower`, `upper`, `format`, `find`, `match`, `gmatch`, `gsub`, `dump`. Pattern matching with all Lua 5.1.1 features. `gfind` alias included. |
+| base | 29 | `print`, `assert`, `type`, `tostring`, `tonumber`, `pairs`, `ipairs`, `next`, `select`, `unpack`, `pcall`, `xpcall`, `error`, `loadstring`, `loadfile`, `dofile`, `load`, `setmetatable`, `getmetatable`, `rawget`, `rawset`, `rawequal`, `setfenv`, `getfenv`, `collectgarbage`, `gcinfo`, `newproxy`, `_G`, `_VERSION` |
+| string | 15 | 14 functions plus the `gfind` alias for `gmatch`: `len`, `byte`, `char`, `sub`, `rep`, `reverse`, `lower`, `upper`, `format`, `find`, `match`, `gmatch`, `gsub`, `dump`. Pattern matching with all Lua 5.1.1 features. |
 | table | 9 | `concat`, `insert`, `remove`, `sort`, `maxn`, `getn`, `setn`, `foreach`, `foreachi`. Sort uses PUC-Rio's median-of-three quicksort. |
-| math | 28 | `abs` through `tanh`, `pi`, `huge`, `mod` alias. |
+| math | 29 | 28 standard functions plus the deprecated `mod` alias; `pi` and `huge` constants. |
 | io | 18 | 11 library functions + 7 file methods. `stdin`/`stdout`/`stderr` handles. |
 | os | 11 | `clock`, `date`, `difftime`, `execute`, `exit`, `getenv`, `remove`, `rename`, `setlocale`, `time`, `tmpname`. |
-| debug | 14 | `getinfo`, `getlocal`, `setlocal`, `getupvalue`, `setupvalue`, `traceback`, `getregistry`, `getmetatable`, `setmetatable`, `getfenv`, `setfenv`, `gethook`, `sethook`, `debug`. |
-| package | 9 | `require`, `module`, `loaded`, `preload`, `loaders`, `config`, `path`, `cpath`, `seeall`, `loadlib`. |
+| debug | 14 | `getinfo`, `getlocal`, `setlocal`, `getupvalue`, `setupvalue`, `traceback`, `getregistry`, `getmetatable`, `setmetatable`, `getfenv`, `setfenv`, `gethook`, `sethook`, `debug` (stub). |
+| package | 10 | `require`, `module`, `loaded`, `preload`, `loaders`, `config`, `path`, `cpath`, `seeall`, `loadlib`. |
 | coroutine | 6 | `create`, `resume`, `yield`, `wrap`, `status`, `running`. |
 
 ### Bytecode and Compatibility
@@ -266,11 +272,13 @@ for the browser demo source.
 
 All 23 official Lua 5.1.1 test files pass, including the `all.lua`
 runner which executes all tests sequentially with aggressive GC settings.
+`big.lua` requires the coroutine wrapper that `all.lua` provides, so it
+does not run standalone.
 Tests: api, attrib, big, calls, checktable, closure, code, constructs,
 db, errors, events, files, gc, literals, locals, main, math, nextvar,
 pm, sort, strings, vararg, verybig.
 
-The `all.lua` runner completes in ~3 seconds (release mode).
+The `all.lua` runner completes in a few seconds (release mode).
 
 See `docs/src/testing.md` for details on running modes and the comparison
 script.
@@ -292,8 +300,8 @@ See `docs/src/architecture.md` for design documentation.
 
 ## Building
 
-Development tools (Rust 1.92.0, mado) can be installed automatically
-with [Mise](https://mise.jdx.dev/):
+Development tools (Rust with MSRV 1.98, mado) can be installed
+automatically with [Mise](https://mise.jdx.dev/):
 
 ```bash
 mise install
@@ -304,22 +312,22 @@ mise install
 cargo build
 
 # Run the interpreter
-cargo run -- script.lua
+cargo run --bin rilua -- script.lua
 
 # Run tests
-cargo test
+cargo nextest run
 
 # Run quality gate
-cargo fmt -- --check && cargo clippy --all-targets && cargo test && cargo deny check && cargo doc --no-deps
+cargo fmt -- --check && cargo clippy --all-targets && cargo nextest run && cargo deny check && cargo doc --no-deps
 ```
 
 ## Testing
 
 Five test layers: unit tests inside compiler and VM modules,
-integration tests (Lua scripts with `assert()`), oracle comparison
-tests (same Lua code run in both rilua and PUC-Rio, comparing output),
-the PUC-Rio official test suite as a compatibility target, and
-behavioral equivalence tests for edge cases.
+integration tests (Rust tests that run the `rilua` binary end to end),
+oracle comparison tests (same Lua code run in both rilua and PUC-Rio,
+comparing output), the PUC-Rio official test suite as a compatibility
+target, and behavioral equivalence tests for edge cases.
 
 PUC-Rio tests pass both individually and through the `all.lua` runner.
 See `docs/src/testing.md` for the testing strategy and
@@ -358,7 +366,7 @@ This is currently a nights-and-weekends effort by one person. Funding goals:
 
 ## Contributing
 
-See the [Contributing Guide](CONTRIBUTING.md) for development setup and
+See the [Agent Guide](AGENTS.md) for development setup and
 guidelines.
 
 ## License

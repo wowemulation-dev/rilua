@@ -461,19 +461,21 @@ impl Lua {
 
 /// Executes Lua source bytes as `"=(string)"`.
 ///
-/// Compiles the source, registers the standard library, and runs the
-/// resulting chunk. Equivalent to `exec_with_name(source, "=(string)")`.
+/// Creates a new `Lua` state with all standard libraries, runs the
+/// chunk, and discards the state. Use `Lua::new()` and
+/// `Lua::exec_bytes()` when you need the state or its results.
+///
+/// Equivalent to `exec_with_name(source, "=(string)")`.
 pub fn exec(source: &[u8]) -> LuaResult<()> {
     exec_with_name(source, "=(string)")
 }
 
 /// Executes Lua source bytes with the given chunk name.
 ///
-/// Source is accepted as `&[u8]` because Lua files may contain arbitrary
-/// byte sequences (e.g. `\0`, `\255` in string literals).
-///
-/// Pipeline: compile -> patch string constants -> create state ->
-/// register stdlib -> create main closure -> precall -> execute.
+/// Creates a new `Lua` state with all standard libraries, runs the
+/// chunk, and discards the state. Source is accepted as `&[u8]` because
+/// Lua files may contain arbitrary byte sequences (e.g. `\0`, `\255` in
+/// string literals).
 pub fn exec_with_name(source: &[u8], name: &str) -> LuaResult<()> {
     let mut lua = Lua::new()?;
     lua.exec_bytes(source, name)
@@ -483,9 +485,6 @@ pub fn exec_with_name(source: &[u8], name: &str) -> LuaResult<()> {
 // Internal helpers
 // ---------------------------------------------------------------------------
 
-/// Resolves string constant placeholders in a Proto using the GC.
-///
-/// During compilation, string constants are stored as `Val::Nil` with
 /// Compiles source code or loads a precompiled binary chunk.
 ///
 /// Detects the `\x1bLua` signature and dispatches to `undump` for binary
@@ -513,6 +512,9 @@ pub(crate) fn compile_or_undump(source: &[u8], name: &str) -> LuaResult<ProtoRef
     }
 }
 
+/// Resolves string constant placeholders in a Proto using the GC.
+///
+/// During compilation, string constants are stored as `Val::Nil` with
 /// their raw bytes recorded in `proto.string_pool`. This function
 /// interns each string via the GC and replaces the placeholder with
 /// the real `Val::Str` value. Recurses into child protos.
@@ -700,7 +702,7 @@ mod tests {
         let results = lua.call_function(&func, &[]);
         assert!(results.is_ok());
         let results = results.unwrap_or_default();
-        assert!(results.is_empty());
+        assert_eq!(results, []);
     }
 
     #[test]

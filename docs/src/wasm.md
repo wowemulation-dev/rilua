@@ -54,11 +54,11 @@ computation work without restrictions.
 | Library | WASM Status | Notes |
 |---------|-------------|-------|
 | `base` | Full | All 29 functions work |
-| `string` | Full | All 14 functions work, pattern matching included |
+| `string` | Full | All 15 entries work (including the `gfind` alias), pattern matching included |
 | `table` | Full | All 9 functions work |
-| `math` | Full | All 28 functions work |
+| `math` | Full | All 29 functions work (including the `mod` alias) |
 | `coroutine` | Full | All 6 functions work |
-| `debug` | Full | All 14 functions work (no filesystem dependency) |
+| `debug` | Full | All 14 functions present; `debug.debug` is a stub |
 | `io` | Errors | File operations return `nil, "not supported"` |
 | `os` | Partial | `os.clock`, `os.date`, `os.time` return defaults; `os.execute`, `os.remove`, `os.rename`, `os.tmpname` error |
 | `package` | Limited | `require` works for preloaded modules; file-based loading fails |
@@ -79,7 +79,7 @@ let mut lua = Lua::new_with(libs)?;
 
 ### Prerequisites
 
-- Rust 1.92+ with the `wasm32-unknown-unknown` target
+- Rust 1.98+ with the `wasm32-unknown-unknown` target
 - [wasm-pack](https://rustwasm.github.io/wasm-pack/installer/) (for
   browser builds)
 

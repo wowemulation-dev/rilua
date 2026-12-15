@@ -1635,8 +1635,7 @@ pub fn t_doremote(state: &mut LuaState) -> LuaResult<u32> {
                                 .gc
                                 .string_arena
                                 .get(r)
-                                .map(|s| s.data().to_vec())
-                                .unwrap_or_default(),
+                                .map_or_default(|s| s.data().to_vec()),
                             Val::Bool(true) => b"true".to_vec(),
                             Val::Bool(false) => b"false".to_vec(),
                             Val::Nil => b"nil".to_vec(),
@@ -2164,8 +2163,7 @@ pub fn t_setyhook(state: &mut LuaState) -> LuaResult<u32> {
             .gc
             .string_arena
             .get(r)
-            .map(|s| String::from_utf8_lossy(s.data()).to_string())
-            .unwrap_or_default(),
+            .map_or_default(|s| String::from_utf8_lossy(s.data()).to_string()),
         _ => String::new(),
     };
 

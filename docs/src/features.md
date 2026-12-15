@@ -63,7 +63,7 @@ rilua column:
 | Line comments (`--`) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | |
 | Block comments (`--[[...]]`) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | |
 | Shebang line (`#!`) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | First line only |
-| Empty statement (`;`) | | ✓ | ✓ | ✓ | ✓ | ✓ | 5.1 allows `;` as separator only, not as statement |
+| Empty statement (`;`) | | ✓ | ✓ | ✓ | ✓ | ✗ | 5.1 allows `;` as separator only, not as statement |
 
 ---
 
@@ -656,7 +656,7 @@ against the Lua reference manuals and PUC-Rio source code.
 ### Round 3 corrections (source code and rilua verification)
 
 - **`\xHH` and `\z` escape sequences**: rilua column was ✓ but should be
-  **✗**. The rilua lexer (`scan_short_string`) only handles 5.1 escapes
+  **✗**. The rilua lexer (`read_short_string`) only handles 5.1 escapes
   (`\a \b \f \n \r \t \v \\ \" \' \<newline> \ddd`). Previous note
   "rilua includes as extension" was incorrect.
 - **`table.unpack`**: rilua column was ✓ but should be **✗**. rilua only
@@ -709,7 +709,7 @@ against the Lua reference manuals and PUC-Rio source code.
 
 - **`xpcall(f, msgh, ...)`**: Changed rilua column from ✓ to ✗. The rilua
   implementation matches the 5.1 signature (2 args only); extra arguments
-  are not forwarded to `f` (`state.top = func_pos + 1` in base.rs).
+  are not forwarded to `f` (`state.top = call_pos + 1` in stdlib/base.rs).
 - **Legend**: Refined D definition from "available via compatibility flags,
   not recommended" to "per reference manual or available only via
   compatibility flags". In 5.1, functions like `gcinfo`, `table.foreach`,

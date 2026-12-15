@@ -351,8 +351,7 @@ pub fn str_format(state: &mut LuaState) -> LuaResult<u32> {
                         .gc
                         .string_arena
                         .get(r)
-                        .map(|s| s.data().to_vec())
-                        .unwrap_or_default(),
+                        .map_or_default(|s| s.data().to_vec()),
                     Val::Nil => b"nil".to_vec(),
                     Val::Bool(b) => {
                         if b {
@@ -377,8 +376,7 @@ pub fn str_format(state: &mut LuaState) -> LuaResult<u32> {
                     .gc
                     .string_arena
                     .get(r)
-                    .map(|s| s.data().to_vec())
-                    .unwrap_or_default();
+                    .map_or_default(|s| s.data().to_vec());
                 result.push(b'"');
                 for &byte in &s {
                     match byte {
@@ -421,8 +419,7 @@ fn coerce_to_number_err(state: &LuaState, val: Val, name: &str, arg_n: usize) ->
                 .gc
                 .string_arena
                 .get(r)
-                .map(|s| String::from_utf8_lossy(s.data()).to_string())
-                .unwrap_or_default();
+                .map_or_default(|s| String::from_utf8_lossy(s.data()).to_string());
             s.trim()
                 .parse::<f64>()
                 .map_err(|_| bad_argument(name, arg_n, "number expected"))
@@ -1637,8 +1634,7 @@ fn gmatch_aux(state: &mut LuaState) -> LuaResult<u32> {
             .gc
             .string_arena
             .get(r)
-            .map(|s| s.data().to_vec())
-            .unwrap_or_default(),
+            .map_or_default(|s| s.data().to_vec()),
         _ => return Ok(0),
     };
     let pat = match pat_val {
@@ -1646,8 +1642,7 @@ fn gmatch_aux(state: &mut LuaState) -> LuaResult<u32> {
             .gc
             .string_arena
             .get(r)
-            .map(|s| s.data().to_vec())
-            .unwrap_or_default(),
+            .map_or_default(|s| s.data().to_vec()),
         _ => return Ok(0),
     };
     let Val::Num(pos_f) = pos_val else {
@@ -1780,8 +1775,7 @@ fn get_gsub_replacement(
                 .gc
                 .string_arena
                 .get(r)
-                .map(|s| s.data().to_vec())
-                .unwrap_or_default();
+                .map_or_default(|s| s.data().to_vec());
 
             let mut result = Vec::new();
             let mut i = 0;
@@ -1929,8 +1923,7 @@ fn val_to_replacement(
             .gc
             .string_arena
             .get(r)
-            .map(|s| s.data().to_vec())
-            .unwrap_or_default(),
+            .map_or_default(|s| s.data().to_vec()),
         _ => format!("{val}").into_bytes(),
     }
 }

@@ -8,9 +8,10 @@ management, and API surface.
 
 ### PUC-Rio Lua 5.1.1 (C)
 
-- **Source**: `./lua-5.1.1/` (vendored in repo; see `AGENTS.md` for setup)
+- **Source**: `./lua-5.1.1/` (built locally from the official tarball; see
+  `AGENTS.md` for setup)
 - **Role**: The specification. All behavioral questions are answered here.
-- **Architecture**: 17,654 lines. Single-pass recursive descent compiler
+- **Architecture**: 16,850 lines. Single-pass recursive descent compiler
   emitting 38 register-based opcodes (u32 packed). CallInfo chain for
   call stack. Incremental tri-color mark-sweep GC with write barriers.
   Array+hash tables. Interned strings with cached hash. longjmp/setjmp
@@ -78,27 +79,31 @@ management, and API surface.
 
 ### lua-rs / CppCXY (Rust, Lua 5.5)
 
-- **GitHub**: <https://github.com/CppCXY/lua-rs>
-- **Role**: Architecture comparison. Full Lua 5.5 port to Rust with
-  pointer-based VM design.
-- **Architecture**: 64k lines across workspace (luars, luars-derive,
-  luars_interpreter, luars_wasm). Faithful port of C Lua's architecture:
-  pointer-based VM dispatch, 86 Lua 5.5 opcodes, tri-color incremental +
-  generational GC, 16-byte TValue (union + type tag), Brent's collision
-  tables, interned strings, pointer-based upvalues. 399 unsafe blocks.
-  Multi-crate workspace with proc-macro derive crate. 28/30 official Lua
-  5.5 tests pass. External dependencies: ahash, rand, chrono, itoa,
-  smol_str, syn/quote (macros).
+- **GitHub**: <https://github.com/CppCXY/lua-rs> (local clone:
+  `~/Repos/github.com/CppCXY/lua-rs`)
+- **Role**: Architecture and performance comparison. Full Lua 5.5 port to
+  Rust with pointer-based VM design.
+- **Architecture**: About 60k lines across the workspace (luars,
+  luars-derive, luars_interpreter, luars_wasm). Faithful port of C Lua's
+  architecture: pointer-based VM dispatch, 86 Lua 5.5 opcodes, tri-color
+  incremental + generational GC, 16-byte TValue (union + type tag), Brent's
+  collision tables, interned strings, pointer-based upvalues. About 400
+  unsafe blocks. Multi-crate workspace with proc-macro derive crate. Most
+  official Lua 5.5 tests pass (not all). External dependencies: ahash,
+  rand, chrono, itoa, smol_str, syn/quote (macros). Requires nightly Rust.
 - **What we can study**: Async/await coroutine bridging (novel feature),
   proc-macro derive for UserData, generational GC implementation,
   Lua 5.5 opcode set, lightweight 1-byte error enum with message stored
   in VM, platform abstraction layer design, WASM support approach.
+- **Performance**: Runs about 1.2x PUC-Rio on micro-benchmarks; useful as
+  a pure-Rust comparison point and for studying the safety-vs-performance
+  trade-off.
 - **Key differences from rilua**: Targets Lua 5.5 (not 5.1.1), uses raw
-  pointers and union types (C-style, 399 unsafe blocks vs rilua's
-  arena-based zero-unsafe GC), has external dependencies (ahash, rand,
-  chrono, smol_str vs rilua's zero-dependency policy), pointer-based
-  upvalues (vs rilua's arena indices), larger scope (64k LOC vs rilua's
-  ~17k), proc-macro crate for ergonomic API.
+  pointers and union types (C-style, about 400 unsafe blocks vs rilua's
+  arena-based GC), has external dependencies (ahash, rand, chrono,
+  smol_str vs rilua's zero-dependency policy), pointer-based upvalues
+  (vs rilua's arena indices), larger scope (about 60k LOC vs rilua's
+  ~40k), proc-macro crate for ergonomic API.
 
 ## Tier 3 — Limited Relevance
 
@@ -122,22 +127,6 @@ management, and API surface.
   AST -> Compiler -> FunctionProto. No VM. Broken build. Zero unsafe.
 - **Useful for**: AST node design, constant folding patterns, debug
   info tracking. Not useful for VM or runtime design.
-
-### lua-rs (Rust, full interpreter, CppCXY)
-
-- **Local path**: `~/Repos/github.com/CppCXY/lua-rs`
-- **GitHub**: <https://github.com/CppCXY/lua-rs>
-- **Role**: Performance comparison target. One-to-one C Lua 5.5 port.
-- **Architecture**: Direct port of PUC-Rio's C source to Rust. Same
-  pipeline (Lexer -> Parser -> Code Generator -> Bytecode -> VM), 86
-  opcodes, tri-color incremental/generational GC, string interning.
-  ~60K lines, ~400 unsafe blocks for GC pointer ops. 5 runtime deps
-  (ahash, rand, chrono, itoa, smol_str). Requires nightly Rust.
-- **Useful for**: Benchmarking (runs ~1.2x PUC-Rio on micro-benchmarks),
-  comparing pure-Rust Lua implementation approaches and the
-  safety-vs-performance trade-off.
-- **Differences**: Targets Lua 5.5 (not 5.1.1), uses `unsafe`
-  extensively, requires nightly. See `docs/src/comparison.md`.
 
 ### coppermoon (Rust, mlua wrapper)
 

@@ -268,8 +268,7 @@ pub fn lua_tonumber(state: &mut LuaState) -> LuaResult<u32> {
             .gc
             .string_arena
             .get(r)
-            .map(|ls| String::from_utf8_lossy(ls.data()).to_string())
-            .unwrap_or_default();
+            .map_or_default(|ls| String::from_utf8_lossy(ls.data()).to_string());
         let trimmed = s.trim();
         #[allow(clippy::cast_precision_loss)]
         if let Ok(n) = u64::from_str_radix(trimmed, base as u32) {
@@ -350,8 +349,7 @@ pub fn lua_error(state: &mut LuaState) -> LuaResult<u32> {
                 .gc
                 .string_arena
                 .get(r)
-                .map(|s| String::from_utf8_lossy(s.data()).to_string())
-                .unwrap_or_default(),
+                .map_or_default(|s| String::from_utf8_lossy(s.data()).to_string()),
             _ => format!("{msg}"),
         };
         let full_msg = format!("{where_prefix}{original}");
@@ -370,8 +368,7 @@ pub fn lua_error(state: &mut LuaState) -> LuaResult<u32> {
             .gc
             .string_arena
             .get(r)
-            .map(|s| String::from_utf8_lossy(s.data()).to_string())
-            .unwrap_or_default(),
+            .map_or_default(|s| String::from_utf8_lossy(s.data()).to_string()),
         Val::Nil => "nil".to_string(),
         _ => format!("{error_val}"),
     };
@@ -983,8 +980,7 @@ pub fn lua_loadstring(state: &mut LuaState) -> LuaResult<u32> {
         .gc
         .string_arena
         .get(src_ref)
-        .map(|s| s.data().to_vec())
-        .unwrap_or_default();
+        .map_or_default(|s| s.data().to_vec());
 
     // Chunk name: defaults to the source string itself.
     let chunk_name = if let Val::Str(r) = name_val {
@@ -1027,8 +1023,7 @@ pub fn lua_loadfile(state: &mut LuaState) -> LuaResult<u32> {
             .gc
             .string_arena
             .get(r)
-            .map(|s| String::from_utf8_lossy(s.data()).into_owned())
-            .unwrap_or_default();
+            .map_or_default(|s| String::from_utf8_lossy(s.data()).into_owned());
 
         match std::fs::read(&filename) {
             Ok(contents) => (contents, format!("@{filename}")),
@@ -1070,8 +1065,7 @@ pub fn lua_dofile(state: &mut LuaState) -> LuaResult<u32> {
             .gc
             .string_arena
             .get(r)
-            .map(|s| String::from_utf8_lossy(s.data()).into_owned())
-            .unwrap_or_default();
+            .map_or_default(|s| String::from_utf8_lossy(s.data()).into_owned());
 
         let contents = std::fs::read(&filename)
             .map_err(|e| simple_error(format!("cannot open {filename}: {e}")))?;
@@ -1128,8 +1122,7 @@ fn call_load_reader(state: &mut LuaState, func_val: Val) -> Result<Option<Vec<u8
                 .gc
                 .string_arena
                 .get(r)
-                .map(|s| s.data().to_vec())
-                .unwrap_or_default();
+                .map_or_default(|s| s.data().to_vec());
             if chunk.is_empty() {
                 Ok(None)
             } else {
@@ -1379,8 +1372,7 @@ pub fn lua_collectgarbage(state: &mut LuaState) -> LuaResult<u32> {
             .gc
             .string_arena
             .get(r)
-            .map(|s| String::from_utf8_lossy(s.data()).to_string())
-            .unwrap_or_default();
+            .map_or_default(|s| String::from_utf8_lossy(s.data()).to_string());
         // Match against known options.
         return collectgarbage_dispatch(state, &s);
     } else {

@@ -35,7 +35,7 @@ fn reference_print_hello() {
     };
     assert_eq!(result.exit_code, 0);
     assert_eq!(result.stdout, "hello\n");
-    assert!(result.stderr.is_empty());
+    assert_eq!(result.stderr, "");
 }
 
 #[test]
