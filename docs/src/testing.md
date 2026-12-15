@@ -373,7 +373,7 @@ Every commit must pass:
 
 ```bash
 cargo fmt -- --check && \
-cargo clippy --all-targets && \
+cargo clippy --all-targets -- -D warnings && \
 cargo nextest run && \
 cargo deny check && \
 cargo doc --no-deps

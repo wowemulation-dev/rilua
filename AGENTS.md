@@ -43,7 +43,7 @@ cargo nextest run <test_name>  # Specific integration test
 cargo fmt -- --check
 
 # Strict lint
-cargo clippy --all-targets
+cargo clippy --all-targets -- -D warnings
 
 # Dependency checks (cargo-deny)
 cargo deny check advisories    # Check for security advisories
@@ -56,7 +56,7 @@ cargo deny check                # Run all checks (advisories, bans, licenses, so
 cargo doc --no-deps
 
 # Quality gate (run before commits)
-cargo fmt -- --check && cargo clippy --all-targets && cargo nextest run && cargo deny check && cargo doc --no-deps
+cargo fmt -- --check && cargo clippy --all-targets -- -D warnings && cargo nextest run && cargo deny check && cargo doc --no-deps
 ```
 
 ### Nextest and Flamegraph
@@ -600,7 +600,7 @@ a language standard designation are acceptable.
 No task is considered complete until the full quality gate passes:
 
 ```bash
-cargo fmt -- --check && cargo clippy --all-targets && cargo nextest run && cargo deny check && cargo doc --no-deps
+cargo fmt -- --check && cargo clippy --all-targets -- -D warnings && cargo nextest run && cargo deny check && cargo doc --no-deps
 ```
 
 For changes that affect runtime performance (VM, GC, compiler, stdlib),
