@@ -123,7 +123,10 @@ jobs:
         run: cargo check --all-targets
 
       - name: Clippy
-        run: cargo clippy --all-targets
+        run: cargo clippy --all-targets -- -D warnings
+
+      - name: Clippy (all features)
+        run: cargo clippy --all-targets --features send,dynmod -- -D warnings
 
   # Dependency policy (zero external dependencies)
   deny:
