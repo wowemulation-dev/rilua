@@ -71,6 +71,13 @@ environment variable (defaults to `./lua-5.1.1/src/lua`). Tests
 that require the reference binary skip gracefully if it is not
 available.
 
+CI enforces equivalence. The **Oracle Equivalence** job in
+`.github/workflows/ci.yml` builds the reference binary, pins
+`LUA_REFERENCE_BIN` to an absolute path, and runs
+`cargo test --test oracle`. The tests run rather than skip, so any
+divergence from PUC-Rio fails the job. `ci-success` makes it a
+required check.
+
 #### Oracle Test Framework
 
 Test helpers in `tests/helpers/`:
@@ -237,6 +244,14 @@ for both interpreters. This differs from `all.lua` in that:
 - No inter-test state (`big.lua` runs standalone, not in a
   coroutine; `calls.lua` runs without `deep` from `main.lua`).
 - Each test gets a fresh interpreter state.
+
+The Compatibility workflow
+(`.github/workflows/compatibility.yml`) runs this script after CI and
+posts the table as a report. It is informational: the script exits 0
+regardless of mismatches. Standalone file runs produce false
+mismatches. For example, `main.lua` fails under PUC-Rio without the
+`all.lua` harness. The enforced equivalence gate is the oracle job in
+CI, not this script.
 
 rilua also passes `all.lua` directly (see
 [What `all.lua` Does](#what-alllua-does) for its additional

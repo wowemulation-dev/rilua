@@ -204,6 +204,57 @@ jobs:
       - name: Run tests
         run: cargo nextest run --all-targets
 
+  # Behavioral equivalence: compare rilua against PUC-Rio Lua 5.1.1.
+  # The oracle tests skip when the reference binary is absent, so this job
+  # builds it and pins LUA_REFERENCE_BIN to an absolute path. A green run
+  # here means rilua matched PUC-Rio on every oracle snippet.
+  oracle:
+    name: Oracle Equivalence
+    needs: changed-files
+    if: needs.changed-files.outputs.rust_changed == 'true' || needs.changed-files.outputs.deps_changed == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install system dependencies
+        run: sudo apt-get install -y -qq libreadline-dev
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@v1
+        with:
+          toolchain: 1.98
+
+      - name: Cache Rust dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: "oracle-${{ hashFiles('**/Cargo.lock') }}"
+          cache-on-failure: true
+          cache-all-crates: true
+
+      - name: Cache PUC-Rio Lua 5.1.1
+        id: cache-lua
+        uses: actions/cache@v4
+        with:
+          path: lua-5.1.1
+          key: puc-rio-lua-5.1.1-tarball-linux-x64
+
+      - name: Download and build PUC-Rio Lua 5.1.1
+        if: steps.cache-lua.outputs.cache-hit != 'true'
+        run: |
+          curl -fsSL https://lua.org/ftp/lua-5.1.1.tar.gz -o lua-5.1.1.tar.gz
+          echo "c5daeed0a75d8e4dd2328b7c7a69888247868154acbda69110e97d4a6e17d1f0  lua-5.1.1.tar.gz" | sha256sum -c
+          tar -xzf lua-5.1.1.tar.gz
+          make -C lua-5.1.1 linux
+
+      - name: Verify Lua binary
+        run: ./lua-5.1.1/src/lua -v
+
+      - name: Run oracle equivalence tests
+        run: cargo test --test oracle
+        env:
+          LUA_REFERENCE_BIN: ${{ github.workspace }}/lua-5.1.1/src/lua
+
   # Documentation build
   docs:
     name: Documentation
@@ -235,7 +286,7 @@ jobs:
   ci-success:
     name: CI Success
     if: always()
-    needs: [changed-files, quick-checks, deny, markdown, test, docs]
+    needs: [changed-files, quick-checks, deny, markdown, test, oracle, docs]
     runs-on: ubuntu-latest
     steps:
       - name: Check all jobs
@@ -248,6 +299,7 @@ jobs:
           DENY_RESULT: ${{ needs.deny.result }}
           MARKDOWN_RESULT: ${{ needs.markdown.result }}
           TEST_RESULT: ${{ needs.test.result }}
+          ORACLE_RESULT: ${{ needs.oracle.result }}
           DOCS_RESULT: ${{ needs.docs.result }}
         run: |
           echo "Change detection:"
@@ -261,6 +313,7 @@ jobs:
           echo "  deny: $DENY_RESULT"
           echo "  markdown: $MARKDOWN_RESULT"
           echo "  test: $TEST_RESULT"
+          echo "  oracle: $ORACLE_RESULT"
           echo "  docs: $DOCS_RESULT"
 
           # Check for failures (skipped jobs are OK)
@@ -283,6 +336,11 @@ jobs:
 
           if [[ "$TEST_RESULT" == "failure" ]]; then
             echo "test failed"
+            failed=true
+          fi
+
+          if [[ "$ORACLE_RESULT" == "failure" ]]; then
+            echo "oracle failed"
             failed=true
           fi
 
