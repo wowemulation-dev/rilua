@@ -1213,438 +1213,67 @@ pub fn execute(state: &mut LuaState) -> LuaResult<()> {
 
             match op {
                 // ----- Data movement -----
-                OpCode::Move => {
-                    let b = instr.b() as usize;
-                    let val = state.stack_get(base + b);
-                    state.stack_set(ra, val);
-                }
-
-                OpCode::LoadK => {
-                    let bx = instr.bx() as usize;
-                    let val = proto.constants[bx];
-                    state.stack_set(ra, val);
-                }
-
-                OpCode::LoadBool => {
-                    let b = instr.b();
-                    state.stack_set(ra, Val::Bool(b != 0));
-                    if instr.c() != 0 {
-                        pc += 1; // skip next instruction
-                    }
-                }
-
-                OpCode::LoadNil => {
-                    let b = instr.b() as usize;
-                    // Set registers A through B to nil.
-                    for i in a..=b {
-                        state.stack_set(base + i, Val::Nil);
-                    }
+                OpCode::Move | OpCode::LoadK | OpCode::LoadBool | OpCode::LoadNil => {
+                    pc = exec_data_ops(state, &proto, pc, base, ra, a, instr);
                 }
 
                 // ----- Globals -----
-                OpCode::GetGlobal => {
-                    let bx = instr.bx() as usize;
-                    let key = proto.constants[bx];
-                    state.call_stack[state.ci].saved_pc = pc;
-                    vm_gettable(state, Val::Table(env), key, ra, &proto, pc, base, None)?;
-                }
-
-                OpCode::SetGlobal => {
-                    let bx = instr.bx() as usize;
-                    let key = proto.constants[bx];
-                    let val = state.stack_get(ra);
-                    state.call_stack[state.ci].saved_pc = pc;
-                    vm_settable(state, Val::Table(env), key, val, &proto, pc, base, None)?;
+                OpCode::GetGlobal | OpCode::SetGlobal => {
+                    pc = exec_global_ops(state, &proto, env, pc, base, ra, instr)?;
                 }
 
                 // ----- Table access -----
-                OpCode::GetTable => {
-                    let b = instr.b() as usize;
-                    let table_val = state.stack_get(base + b);
-                    let key = rk(&state.stack, base, &proto.constants, instr.c());
-                    state.call_stack[state.ci].saved_pc = pc;
-                    vm_gettable(state, table_val, key, ra, &proto, pc, base, Some(b))?;
-                }
-
-                OpCode::SetTable => {
-                    let table_val = state.stack_get(ra);
-                    let key = rk(&state.stack, base, &proto.constants, instr.b());
-                    let val = rk(&state.stack, base, &proto.constants, instr.c());
-                    state.call_stack[state.ci].saved_pc = pc;
-                    vm_settable(state, table_val, key, val, &proto, pc, base, Some(a))?;
-                }
-
-                OpCode::NewTable => {
-                    state.gc_check()?;
-                    let narray = fb2int(instr.b()) as usize;
-                    let nhash = fb2int(instr.c()) as usize;
-                    let t = state.gc.alloc_table(Table::with_sizes(narray, nhash));
-                    state.stack_set(ra, Val::Table(t));
-                }
-
-                OpCode::OpSelf => {
-                    let b = instr.b() as usize;
-                    let table_val = state.stack_get(base + b);
-                    // R(A+1) := R(B) -- save table for method call
-                    state.stack_set(ra + 1, table_val);
-                    let key = rk(&state.stack, base, &proto.constants, instr.c());
-                    state.call_stack[state.ci].saved_pc = pc;
-                    vm_gettable(state, table_val, key, ra, &proto, pc, base, Some(b))?;
+                OpCode::GetTable | OpCode::SetTable | OpCode::NewTable | OpCode::OpSelf => {
+                    pc = exec_table_ops(state, &proto, pc, base, ra, a, instr)?;
                 }
 
                 // ----- Arithmetic -----
                 OpCode::Add => {
-                    let b_val = rk(&state.stack, base, &proto.constants, instr.b());
-                    let c_val = rk(&state.stack, base, &proto.constants, instr.c());
-                    if let (Some(nb), Some(nc)) = (
-                        coerce_to_number(b_val, &state.gc),
-                        coerce_to_number(c_val, &state.gc),
-                    ) {
-                        state.stack_set(ra, Val::Num(nb + nc));
-                    } else {
-                        state.call_stack[state.ci].saved_pc = pc;
-                        call_bin_tm(
-                            state,
-                            b_val,
-                            c_val,
-                            ra,
-                            TMS::Add,
-                            &proto,
-                            pc,
-                            base,
-                            instr.b(),
-                            instr.c(),
-                        )?;
-                    }
+                    pc = exec_binop(state, &proto, pc, base, ra, instr, |x, y| x + y, TMS::Add)?;
                 }
 
                 OpCode::Sub => {
-                    let b_val = rk(&state.stack, base, &proto.constants, instr.b());
-                    let c_val = rk(&state.stack, base, &proto.constants, instr.c());
-                    if let (Some(nb), Some(nc)) = (
-                        coerce_to_number(b_val, &state.gc),
-                        coerce_to_number(c_val, &state.gc),
-                    ) {
-                        state.stack_set(ra, Val::Num(nb - nc));
-                    } else {
-                        state.call_stack[state.ci].saved_pc = pc;
-                        call_bin_tm(
-                            state,
-                            b_val,
-                            c_val,
-                            ra,
-                            TMS::Sub,
-                            &proto,
-                            pc,
-                            base,
-                            instr.b(),
-                            instr.c(),
-                        )?;
-                    }
+                    pc = exec_binop(state, &proto, pc, base, ra, instr, |x, y| x - y, TMS::Sub)?;
                 }
 
                 OpCode::Mul => {
-                    let b_val = rk(&state.stack, base, &proto.constants, instr.b());
-                    let c_val = rk(&state.stack, base, &proto.constants, instr.c());
-                    if let (Some(nb), Some(nc)) = (
-                        coerce_to_number(b_val, &state.gc),
-                        coerce_to_number(c_val, &state.gc),
-                    ) {
-                        state.stack_set(ra, Val::Num(nb * nc));
-                    } else {
-                        state.call_stack[state.ci].saved_pc = pc;
-                        call_bin_tm(
-                            state,
-                            b_val,
-                            c_val,
-                            ra,
-                            TMS::Mul,
-                            &proto,
-                            pc,
-                            base,
-                            instr.b(),
-                            instr.c(),
-                        )?;
-                    }
+                    pc = exec_binop(state, &proto, pc, base, ra, instr, |x, y| x * y, TMS::Mul)?;
                 }
 
                 OpCode::Div => {
-                    let b_val = rk(&state.stack, base, &proto.constants, instr.b());
-                    let c_val = rk(&state.stack, base, &proto.constants, instr.c());
-                    if let (Some(nb), Some(nc)) = (
-                        coerce_to_number(b_val, &state.gc),
-                        coerce_to_number(c_val, &state.gc),
-                    ) {
-                        state.stack_set(ra, Val::Num(nb / nc));
-                    } else {
-                        state.call_stack[state.ci].saved_pc = pc;
-                        call_bin_tm(
-                            state,
-                            b_val,
-                            c_val,
-                            ra,
-                            TMS::Div,
-                            &proto,
-                            pc,
-                            base,
-                            instr.b(),
-                            instr.c(),
-                        )?;
-                    }
+                    pc = exec_binop(state, &proto, pc, base, ra, instr, |x, y| x / y, TMS::Div)?;
                 }
 
                 OpCode::Mod => {
-                    let b_val = rk(&state.stack, base, &proto.constants, instr.b());
-                    let c_val = rk(&state.stack, base, &proto.constants, instr.c());
-                    if let (Some(nb), Some(nc)) = (
-                        coerce_to_number(b_val, &state.gc),
-                        coerce_to_number(c_val, &state.gc),
-                    ) {
+                    pc = exec_binop(
+                        state,
+                        &proto,
+                        pc,
+                        base,
+                        ra,
+                        instr,
                         // Lua mod: a - floor(a/b)*b
-                        state.stack_set(ra, Val::Num((nb / nc).floor().mul_add(-nc, nb)));
-                    } else {
-                        state.call_stack[state.ci].saved_pc = pc;
-                        call_bin_tm(
-                            state,
-                            b_val,
-                            c_val,
-                            ra,
-                            TMS::Mod,
-                            &proto,
-                            pc,
-                            base,
-                            instr.b(),
-                            instr.c(),
-                        )?;
-                    }
+                        |x, y| (x / y).floor().mul_add(-y, x),
+                        TMS::Mod,
+                    )?;
                 }
 
                 OpCode::Pow => {
-                    let b_val = rk(&state.stack, base, &proto.constants, instr.b());
-                    let c_val = rk(&state.stack, base, &proto.constants, instr.c());
-                    if let (Some(nb), Some(nc)) = (
-                        coerce_to_number(b_val, &state.gc),
-                        coerce_to_number(c_val, &state.gc),
-                    ) {
-                        state.stack_set(ra, Val::Num(nb.powf(nc)));
-                    } else {
-                        state.call_stack[state.ci].saved_pc = pc;
-                        call_bin_tm(
-                            state,
-                            b_val,
-                            c_val,
-                            ra,
-                            TMS::Pow,
-                            &proto,
-                            pc,
-                            base,
-                            instr.b(),
-                            instr.c(),
-                        )?;
-                    }
+                    pc = exec_binop(state, &proto, pc, base, ra, instr, f64::powf, TMS::Pow)?;
                 }
 
-                OpCode::Unm => {
-                    let b = instr.b() as usize;
-                    let b_val = state.stack_get(base + b);
-                    if let Some(nb) = coerce_to_number(b_val, &state.gc) {
-                        state.stack_set(ra, Val::Num(-nb));
-                    } else {
-                        // __unm: try on the single operand only
-                        let tm = get_tm_for_val(&state.gc, b_val, TMS::Unm);
-                        match tm {
-                            Some(tm_val) => {
-                                state.call_stack[state.ci].saved_pc = pc;
-                                call_tm_res(state, tm_val, b_val, b_val, ra)?;
-                            }
-                            None => {
-                                return Err(type_error(
-                                    state,
-                                    &proto,
-                                    pc,
-                                    base,
-                                    b,
-                                    "perform arithmetic on",
-                                ));
-                            }
-                        }
-                    }
-                }
-
-                OpCode::Not => {
-                    let b = instr.b() as usize;
-                    let b_val = state.stack_get(base + b);
-                    state.stack_set(ra, Val::Bool(!b_val.is_truthy()));
+                OpCode::Unm | OpCode::Not => {
+                    pc = exec_unary_ops(state, &proto, pc, base, ra, instr)?;
                 }
 
                 // ----- String operations -----
-                OpCode::Len => {
-                    let b = instr.b() as usize;
-                    let b_val = state.stack_get(base + b);
-                    match b_val {
-                        Val::Str(r) => {
-                            let s =
-                                state.gc.string_arena.get(r).ok_or_else(|| {
-                                    runtime_error_simple("invalid string reference")
-                                })?;
-                            state.stack_set(ra, Val::Num(s.len() as f64));
-                        }
-                        Val::Table(r) => {
-                            // Lua 5.1.1: tables always use raw length (no __len).
-                            let t =
-                                state.gc.tables.get(r).ok_or_else(|| {
-                                    runtime_error_simple("invalid table reference")
-                                })?;
-                            let len = t.len(&state.gc.string_arena) as f64;
-                            state.stack_set(ra, Val::Num(len));
-                        }
-                        _ => {
-                            // Try __len metamethod for other types.
-                            let tm = get_tm_for_val(&state.gc, b_val, TMS::Len);
-                            if let Some(tm_val) = tm {
-                                state.call_stack[state.ci].saved_pc = pc;
-                                call_tm_res(state, tm_val, b_val, Val::Nil, ra)?;
-                            } else {
-                                return Err(type_error(
-                                    state,
-                                    &proto,
-                                    pc,
-                                    base,
-                                    b,
-                                    "get length of",
-                                ));
-                            }
-                        }
-                    }
+                OpCode::Len | OpCode::Concat => {
+                    pc = exec_string_ops(state, &proto, pc, base, ra, instr)?;
                 }
 
-                OpCode::Concat => {
-                    state.gc_check()?;
-                    let b = instr.b() as usize;
-                    let c = instr.c() as usize;
-                    state.call_stack[state.ci].saved_pc = pc;
-                    vm_concat(state, base, b, c, &proto, pc)?;
-                    // The result is in R(base+b). Copy to R(A) if needed.
-                    if ra != base + b {
-                        let val = state.stack_get(base + b);
-                        state.stack_set(ra, val);
-                    }
-                }
-
-                // ----- Comparison -----
-                OpCode::Eq => {
-                    let b_val = rk(&state.stack, base, &proto.constants, instr.b());
-                    let c_val = rk(&state.stack, base, &proto.constants, instr.c());
-                    let equal = if val_equal(b_val, c_val, &state.gc) {
-                        // Raw-equal succeeded.
-                        true
-                    } else if std::mem::discriminant(&b_val) != std::mem::discriminant(&c_val) {
-                        // Different types are never equal (no metamethod).
-                        false
-                    } else {
-                        // Same type, not raw-equal. Try __eq metamethod.
-                        // Only tables and userdata support __eq.
-                        let tm = match (b_val, c_val) {
-                            (Val::Table(r1), Val::Table(r2)) => {
-                                let mt1 = state.gc.tables.get(r1).and_then(Table::metatable);
-                                let mt2 = state.gc.tables.get(r2).and_then(Table::metatable);
-                                get_comp_tm(
-                                    &state.gc.tables,
-                                    &state.gc.string_arena,
-                                    mt1,
-                                    mt2,
-                                    TMS::Eq,
-                                    &state.gc.tm_names,
-                                )
-                            }
-                            (Val::Userdata(r1), Val::Userdata(r2)) => {
-                                let mt1 = state.gc.userdata.get(r1).and_then(Userdata::metatable);
-                                let mt2 = state.gc.userdata.get(r2).and_then(Userdata::metatable);
-                                get_comp_tm(
-                                    &state.gc.tables,
-                                    &state.gc.string_arena,
-                                    mt1,
-                                    mt2,
-                                    TMS::Eq,
-                                    &state.gc.tm_names,
-                                )
-                            }
-                            _ => None,
-                        };
-                        if let Some(tm_val) = tm {
-                            state.call_stack[state.ci].saved_pc = pc;
-                            let res = state.top;
-                            call_tm_res(state, tm_val, b_val, c_val, res)?;
-                            // PUC-Rio reads from L->top after callTMres
-                            // decrements it. We saved the result position.
-                            state.stack_get(res).is_truthy()
-                        } else {
-                            false
-                        }
-                    };
-                    // PUC-Rio: if (result == A) then dojump; pc++.
-                    // dojump adds sbx to pc (can be negative). We combine
-                    // with the +1 to avoid usize underflow on the intermediate.
-                    let expected = a != 0;
-                    if equal == expected {
-                        let jump_instr = Instruction::from_raw(proto.code[pc]);
-                        pc = ((pc as i64) + i64::from(jump_instr.sbx()) + 1) as usize;
-                    } else {
-                        pc += 1;
-                    }
-                }
-
-                OpCode::Lt => {
-                    let b_val = rk(&state.stack, base, &proto.constants, instr.b());
-                    let c_val = rk(&state.stack, base, &proto.constants, instr.c());
-                    state.call_stack[state.ci].saved_pc = pc;
-                    let result = val_less_than(b_val, c_val, state, &proto, pc)?;
-                    let expected = a != 0;
-                    if result == expected {
-                        let jump_instr = Instruction::from_raw(proto.code[pc]);
-                        pc = ((pc as i64) + i64::from(jump_instr.sbx()) + 1) as usize;
-                    } else {
-                        pc += 1;
-                    }
-                }
-
-                OpCode::Le => {
-                    let b_val = rk(&state.stack, base, &proto.constants, instr.b());
-                    let c_val = rk(&state.stack, base, &proto.constants, instr.c());
-                    state.call_stack[state.ci].saved_pc = pc;
-                    let result = val_less_equal(b_val, c_val, state, &proto, pc)?;
-                    let expected = a != 0;
-                    if result == expected {
-                        let jump_instr = Instruction::from_raw(proto.code[pc]);
-                        pc = ((pc as i64) + i64::from(jump_instr.sbx()) + 1) as usize;
-                    } else {
-                        pc += 1;
-                    }
-                }
-
-                // ----- Logic / test -----
-                OpCode::Test => {
-                    let val = state.stack_get(ra);
-                    let c = instr.c() != 0;
-                    if val.is_truthy() == c {
-                        let jump_instr = Instruction::from_raw(proto.code[pc]);
-                        pc = ((pc as i64) + i64::from(jump_instr.sbx()) + 1) as usize;
-                    } else {
-                        pc += 1;
-                    }
-                }
-
-                OpCode::TestSet => {
-                    let b = instr.b() as usize;
-                    let rb = state.stack_get(base + b);
-                    let c = instr.c() != 0;
-                    if rb.is_truthy() == c {
-                        state.stack_set(ra, rb);
-                        let jump_instr = Instruction::from_raw(proto.code[pc]);
-                        pc = ((pc as i64) + i64::from(jump_instr.sbx()) + 1) as usize;
-                    } else {
-                        pc += 1;
-                    }
+                // ----- Comparison and test (conditional jumps) -----
+                OpCode::Eq | OpCode::Lt | OpCode::Le | OpCode::Test | OpCode::TestSet => {
+                    pc = exec_compare_ops(state, &proto, pc, base, ra, a, instr)?;
                 }
 
                 // ----- Control flow -----
@@ -1653,92 +1282,12 @@ pub fn execute(state: &mut LuaState) -> LuaResult<()> {
                     pc = ((pc as i64) + i64::from(sbx)) as usize;
                 }
 
-                OpCode::ForPrep => {
-                    let init = state.stack_get(ra);
-                    let limit = state.stack_get(ra + 1);
-                    let step = state.stack_get(ra + 2);
-
-                    let n_init = coerce_to_number(init, &state.gc).ok_or_else(|| {
-                        runtime_error(&proto, pc, "'for' initial value must be a number")
-                    })?;
-                    let n_limit = coerce_to_number(limit, &state.gc)
-                        .ok_or_else(|| runtime_error(&proto, pc, "'for' limit must be a number"))?;
-                    let n_step = coerce_to_number(step, &state.gc)
-                        .ok_or_else(|| runtime_error(&proto, pc, "'for' step must be a number"))?;
-
-                    // R(A) -= step (so the first FORLOOP adds it back).
-                    state.stack_set(ra, Val::Num(n_init - n_step));
-                    state.stack_set(ra + 1, Val::Num(n_limit));
-                    state.stack_set(ra + 2, Val::Num(n_step));
-
-                    let sbx = instr.sbx();
-                    pc = ((pc as i64) + i64::from(sbx)) as usize;
-                }
-
-                OpCode::ForLoop => {
-                    let Val::Num(step) = state.stack_get(ra + 2) else {
-                        return Err(runtime_error(&proto, pc, "'for' step is not a number"));
-                    };
-                    let Val::Num(idx) = state.stack_get(ra) else {
-                        return Err(runtime_error(&proto, pc, "'for' index is not a number"));
-                    };
-                    let idx = idx + step;
-                    let Val::Num(limit) = state.stack_get(ra + 1) else {
-                        return Err(runtime_error(&proto, pc, "'for' limit is not a number"));
-                    };
-
-                    let continue_loop = if step > 0.0 {
-                        idx <= limit
-                    } else {
-                        limit <= idx
-                    };
-
-                    if continue_loop {
-                        let sbx = instr.sbx();
-                        pc = ((pc as i64) + i64::from(sbx)) as usize;
-                        state.stack_set(ra, Val::Num(idx)); // internal index
-                        state.stack_set(ra + 3, Val::Num(idx)); // external index
-                    }
+                OpCode::ForPrep | OpCode::ForLoop => {
+                    pc = exec_loop_ops(state, &proto, pc, ra, instr)?;
                 }
 
                 OpCode::TForLoop => {
-                    // Generic for: call iterator function.
-                    let cb = ra + 3;
-                    // Set up: R(A+3) = R(A), R(A+4) = R(A+1), R(A+5) = R(A+2)
-                    state.stack_set(cb + 2, state.stack_get(ra + 2));
-                    state.stack_set(cb + 1, state.stack_get(ra + 1));
-                    state.stack_set(cb, state.stack_get(ra));
-                    state.top = cb + 3;
-
-                    // Save pc before call.
-                    state.call_stack[state.ci].saved_pc = pc;
-
-                    let c = instr.c() as i32;
-                    state.call_depth += 1;
-                    let tfor_result = (|| {
-                        state.check_stack_overflow()?;
-                        match state.precall(cb, c)? {
-                            CallResult::Lua => execute(state),
-                            CallResult::Rust => Ok(()),
-                        }
-                    })();
-                    state.call_depth -= 1;
-                    tfor_result?;
-
-                    // Restore top to frame top.
-                    state.top = state.call_stack[state.ci].top;
-
-                    // Check: if R(A+3) is not nil, continue loop.
-                    let result_base = ra + 3;
-                    let control = state.stack_get(result_base);
-                    if !control.is_nil() {
-                        // Save control variable: R(A+2) = R(A+3)
-                        state.stack_set(ra + 2, control);
-                        // Jump back.
-                        let jump_instr = Instruction::from_raw(proto.code[pc]);
-                        pc = ((pc as i64) + i64::from(jump_instr.sbx())) as usize;
-                    }
-                    pc += 1;
+                    pc = exec_tfor_loop(state, &proto, pc, ra, instr)?;
                 }
 
                 // ----- Calls and returns -----
@@ -1872,185 +1421,749 @@ pub fn execute(state: &mut LuaState) -> LuaResult<()> {
                     break; // goto reentry
                 }
 
-                // ----- Upvalues -----
-                OpCode::GetUpval => {
-                    let b = instr.b() as usize;
-                    let cl = state
-                        .gc
-                        .closures
-                        .get(closure_ref)
-                        .ok_or_else(|| runtime_error_simple("invalid closure"))?;
-                    if let Closure::Lua(lcl) = cl {
-                        if b < lcl.upvalues.len() {
-                            let uv_ref = lcl.upvalues[b];
-                            let val = state
-                                .gc
-                                .upvalues
-                                .get(uv_ref)
-                                .map_or(Val::Nil, |uv| uv.get(&state.stack));
-                            state.stack_set(ra, val);
-                        } else {
-                            state.stack_set(ra, Val::Nil);
-                        }
-                    }
-                }
-
-                OpCode::SetUpval => {
-                    let b = instr.b() as usize;
-                    let val = state.stack_get(ra);
-                    let cl = state
-                        .gc
-                        .closures
-                        .get(closure_ref)
-                        .ok_or_else(|| runtime_error_simple("invalid closure"))?;
-                    if let Closure::Lua(lcl) = cl
-                        && b < lcl.upvalues.len()
-                    {
-                        let uv_ref = lcl.upvalues[b];
-                        let uv_color = state.gc.upvalues.color(uv_ref);
-                        if let Some(uv) = state.gc.upvalues.get_mut(uv_ref) {
-                            uv.set(&mut state.stack, val);
-                        }
-                        // Forward barrier: mark child if upvalue is black.
-                        if let Some(color) = uv_color {
-                            state.gc.barrier_forward_val(color, val);
-                        }
-                    }
-                }
-
-                // ----- Closure creation -----
-                OpCode::Closure => {
-                    state.gc_check()?;
-                    let bx = instr.bx() as usize;
-                    let child_proto = ProtoRef::clone(&proto.protos[bx]);
-                    let nups = child_proto.num_upvalues as usize;
-
-                    let mut new_cl = LuaClosure::new(child_proto, env);
-
-                    // Process pseudo-instructions for upvalue capture.
-                    for _ in 0..nups {
-                        let pseudo = Instruction::from_raw(proto.code[pc]);
-                        pc += 1;
-
-                        match pseudo.opcode() {
-                            OpCode::Move => {
-                                // Capture local from current frame.
-                                let local_reg = pseudo.b() as usize;
-                                let stack_slot = base + local_reg;
-                                let uv_ref = state.find_upvalue(stack_slot);
-                                new_cl.upvalues.push(uv_ref);
-                            }
-                            OpCode::GetUpval => {
-                                // Share parent's upvalue.
-                                let parent_uv_idx = pseudo.b() as usize;
-                                let cl = state
-                                    .gc
-                                    .closures
-                                    .get(closure_ref)
-                                    .ok_or_else(|| runtime_error_simple("invalid closure"))?;
-                                if let Closure::Lua(lcl) = cl
-                                    && parent_uv_idx < lcl.upvalues.len()
-                                {
-                                    new_cl.upvalues.push(lcl.upvalues[parent_uv_idx]);
-                                }
-                            }
-                            _ => {
-                                return Err(runtime_error(
-                                    &proto,
-                                    pc,
-                                    "invalid pseudo-instruction after CLOSURE",
-                                ));
-                            }
-                        }
-                    }
-
-                    let cl_ref = state.gc.alloc_closure(Closure::Lua(new_cl));
-                    state.stack_set(ra, Val::Function(cl_ref));
-                }
-
-                OpCode::Close => {
-                    state.close_upvalues(ra);
+                // ----- Upvalues and closures -----
+                OpCode::GetUpval | OpCode::SetUpval | OpCode::Closure | OpCode::Close => {
+                    pc = exec_upval_ops(state, &proto, env, closure_ref, pc, base, ra, instr)?;
                 }
 
                 // ----- Varargs -----
                 OpCode::VarArg => {
-                    let b = instr.b() as i32;
-                    let ci_func = state.call_stack[state.ci].func;
-                    // Varargs are stored between ci.func+1 and base.
-                    let vararg_start = ci_func + 1 + proto.num_params as usize;
-                    let num_varargs = base.saturating_sub(vararg_start);
-
-                    let wanted = if b == 0 {
-                        // B==0: copy all varargs, adjust top.
-                        num_varargs
-                    } else {
-                        (b - 1) as usize
-                    };
-
-                    // Ensure stack space.
-                    state.ensure_stack(ra + wanted);
-
-                    for i in 0..wanted {
-                        if i < num_varargs {
-                            let val = state.stack_get(vararg_start + i);
-                            state.stack_set(ra + i, val);
-                        } else {
-                            state.stack_set(ra + i, Val::Nil);
-                        }
-                    }
-
-                    if b == 0 {
-                        state.top = ra + wanted;
-                    }
+                    pc = exec_vararg(state, &proto, pc, base, ra, instr);
                 }
 
                 // ----- SETLIST -----
                 OpCode::SetList => {
-                    let mut n = instr.b() as usize;
-                    let mut c = instr.c() as usize;
-
-                    if n == 0 {
-                        n = state.top - ra - 1;
-                        state.top = state.call_stack[state.ci].top;
-                    }
-                    if c == 0 {
-                        // Next instruction contains the real C value.
-                        c = proto.code[pc] as usize;
-                        pc += 1;
-                    }
-
-                    let Val::Table(table_ref) = state.stack_get(ra) else {
-                        return Err(type_error(state, &proto, pc, base, a, "index"));
-                    };
-
-                    let offset = (c - 1) * LFIELDS_PER_FLUSH as usize;
-                    let last = offset + n;
-
-                    // Pre-allocate array to exact size needed (PUC-Rio
-                    // luaH_resizearray). Without this, each insert beyond
-                    // the current array size triggers rehash, which rounds
-                    // up to a power of 2.
-                    if let Some(table) = state.gc.tables.get_mut(table_ref) {
-                        let mem_before = table.estimated_memory();
-                        table.ensure_array_capacity(last);
-                        let mem_after = table.estimated_memory();
-                        if mem_after > mem_before {
-                            state.gc.gc_state.total_bytes += mem_after - mem_before;
-                        }
-                    }
-                    if state.gc.gc_state.total_bytes > state.gc.gc_state.alloc_limit {
-                        return Err(crate::LuaError::Memory);
-                    }
-
-                    for i in 1..=n {
-                        let val = state.stack_get(ra + i);
-                        let key = Val::Num((offset + i) as f64);
-                        table_set(state, table_ref, key, val)?;
-                    }
+                    pc = exec_set_list(state, &proto, pc, base, ra, a, instr)?;
                 }
             }
         }
     }
+}
+
+// ---------------------------------------------------------------------------
+// Dispatch helpers: per-opcode-group execution
+// ---------------------------------------------------------------------------
+// Each helper executes one opcode group and returns the new pc. They keep
+// execute() readable; the dispatch loop stays a single match over opcodes.
+
+/// Numeric for-loop ops: OP_FORPREP, OP_FORLOOP.
+///
+/// PUC-Rio: the OP_FORPREP/OP_FORLOOP cases in `lvm.c`.
+#[allow(clippy::too_many_arguments)]
+fn exec_loop_ops(
+    state: &mut LuaState,
+    proto: &Proto,
+    pc: usize,
+    ra: usize,
+    instr: Instruction,
+) -> LuaResult<usize> {
+    match instr.opcode() {
+        OpCode::ForPrep => {
+            let init = state.stack_get(ra);
+            let limit = state.stack_get(ra + 1);
+            let step = state.stack_get(ra + 2);
+
+            let n_init = coerce_to_number(init, &state.gc)
+                .ok_or_else(|| runtime_error(proto, pc, "'for' initial value must be a number"))?;
+            let n_limit = coerce_to_number(limit, &state.gc)
+                .ok_or_else(|| runtime_error(proto, pc, "'for' limit must be a number"))?;
+            let n_step = coerce_to_number(step, &state.gc)
+                .ok_or_else(|| runtime_error(proto, pc, "'for' step must be a number"))?;
+
+            // R(A) -= step (so the first FORLOOP adds it back).
+            state.stack_set(ra, Val::Num(n_init - n_step));
+            state.stack_set(ra + 1, Val::Num(n_limit));
+            state.stack_set(ra + 2, Val::Num(n_step));
+
+            let sbx = instr.sbx();
+            return Ok(((pc as i64) + i64::from(sbx)) as usize);
+        }
+        OpCode::ForLoop => {
+            let Val::Num(step) = state.stack_get(ra + 2) else {
+                return Err(runtime_error(proto, pc, "'for' step is not a number"));
+            };
+            let Val::Num(idx) = state.stack_get(ra) else {
+                return Err(runtime_error(proto, pc, "'for' index is not a number"));
+            };
+            let idx = idx + step;
+            let Val::Num(limit) = state.stack_get(ra + 1) else {
+                return Err(runtime_error(proto, pc, "'for' limit is not a number"));
+            };
+
+            let continue_loop = if step > 0.0 {
+                idx <= limit
+            } else {
+                limit <= idx
+            };
+
+            if continue_loop {
+                let sbx = instr.sbx();
+                state.stack_set(ra, Val::Num(idx)); // internal index
+                state.stack_set(ra + 3, Val::Num(idx)); // external index
+                return Ok(((pc as i64) + i64::from(sbx)) as usize);
+            }
+        }
+        _ => {}
+    }
+    Ok(pc)
+}
+
+/// Generic for-loop: OP_TFORLOOP. Calls the iterator, then jumps back while
+/// the control variable is not nil. Recurses into execute() for Lua
+/// iterators (the only opcode group that does).
+///
+/// PUC-Rio: the OP_TFORLOOP case in `lvm.c`.
+#[allow(clippy::too_many_arguments)]
+fn exec_tfor_loop(
+    state: &mut LuaState,
+    proto: &Proto,
+    mut pc: usize,
+    ra: usize,
+    instr: Instruction,
+) -> LuaResult<usize> {
+    // Generic for: call iterator function.
+    let cb = ra + 3;
+    // Set up: R(A+3) = R(A), R(A+4) = R(A+1), R(A+5) = R(A+2)
+    state.stack_set(cb + 2, state.stack_get(ra + 2));
+    state.stack_set(cb + 1, state.stack_get(ra + 1));
+    state.stack_set(cb, state.stack_get(ra));
+    state.top = cb + 3;
+
+    // Save pc before call.
+    state.call_stack[state.ci].saved_pc = pc;
+
+    let c = instr.c() as i32;
+    state.call_depth += 1;
+    let tfor_result = (|| {
+        state.check_stack_overflow()?;
+        match state.precall(cb, c)? {
+            CallResult::Lua => execute(state),
+            CallResult::Rust => Ok(()),
+        }
+    })();
+    state.call_depth -= 1;
+    tfor_result?;
+
+    // Restore top to frame top.
+    state.top = state.call_stack[state.ci].top;
+
+    // Check: if R(A+3) is not nil, continue loop.
+    let result_base = ra + 3;
+    let control = state.stack_get(result_base);
+    if !control.is_nil() {
+        // Save control variable: R(A+2) = R(A+3)
+        state.stack_set(ra + 2, control);
+        // Jump back.
+        let jump_instr = Instruction::from_raw(proto.code[pc]);
+        pc = ((pc as i64) + i64::from(jump_instr.sbx())) as usize;
+    }
+    Ok(pc + 1)
+}
+
+/// Upvalue and closure ops: OP_GETUPVAL, OP_SETUPVAL, OP_CLOSURE, OP_CLOSE.
+///
+/// PUC-Rio: the OP_GETUPVAL/OP_SETUPVAL/OP_CLOSURE/OP_CLOSE cases in
+/// `lvm.c`.
+#[allow(clippy::too_many_arguments)]
+fn exec_upval_ops(
+    state: &mut LuaState,
+    proto: &Proto,
+    env: GcRef<Table>,
+    closure_ref: GcRef<Closure>,
+    mut pc: usize,
+    base: usize,
+    ra: usize,
+    instr: Instruction,
+) -> LuaResult<usize> {
+    match instr.opcode() {
+        OpCode::GetUpval => {
+            let b = instr.b() as usize;
+            let cl = state
+                .gc
+                .closures
+                .get(closure_ref)
+                .ok_or_else(|| runtime_error_simple("invalid closure"))?;
+            if let Closure::Lua(lcl) = cl {
+                if b < lcl.upvalues.len() {
+                    let uv_ref = lcl.upvalues[b];
+                    let val = state
+                        .gc
+                        .upvalues
+                        .get(uv_ref)
+                        .map_or(Val::Nil, |uv| uv.get(&state.stack));
+                    state.stack_set(ra, val);
+                } else {
+                    state.stack_set(ra, Val::Nil);
+                }
+            }
+        }
+        OpCode::SetUpval => {
+            let b = instr.b() as usize;
+            let val = state.stack_get(ra);
+            let cl = state
+                .gc
+                .closures
+                .get(closure_ref)
+                .ok_or_else(|| runtime_error_simple("invalid closure"))?;
+            if let Closure::Lua(lcl) = cl
+                && b < lcl.upvalues.len()
+            {
+                let uv_ref = lcl.upvalues[b];
+                let uv_color = state.gc.upvalues.color(uv_ref);
+                if let Some(uv) = state.gc.upvalues.get_mut(uv_ref) {
+                    uv.set(&mut state.stack, val);
+                }
+                // Forward barrier: mark child if upvalue is black.
+                if let Some(color) = uv_color {
+                    state.gc.barrier_forward_val(color, val);
+                }
+            }
+        }
+        OpCode::Closure => {
+            state.gc_check()?;
+            let bx = instr.bx() as usize;
+            let child_proto = ProtoRef::clone(&proto.protos[bx]);
+            let nups = child_proto.num_upvalues as usize;
+
+            let mut new_cl = LuaClosure::new(child_proto, env);
+
+            // Process pseudo-instructions for upvalue capture.
+            for _ in 0..nups {
+                let pseudo = Instruction::from_raw(proto.code[pc]);
+                pc += 1;
+
+                match pseudo.opcode() {
+                    OpCode::Move => {
+                        // Capture local from current frame.
+                        let local_reg = pseudo.b() as usize;
+                        let stack_slot = base + local_reg;
+                        let uv_ref = state.find_upvalue(stack_slot);
+                        new_cl.upvalues.push(uv_ref);
+                    }
+                    OpCode::GetUpval => {
+                        // Share parent's upvalue.
+                        let parent_uv_idx = pseudo.b() as usize;
+                        let cl = state
+                            .gc
+                            .closures
+                            .get(closure_ref)
+                            .ok_or_else(|| runtime_error_simple("invalid closure"))?;
+                        if let Closure::Lua(lcl) = cl
+                            && parent_uv_idx < lcl.upvalues.len()
+                        {
+                            new_cl.upvalues.push(lcl.upvalues[parent_uv_idx]);
+                        }
+                    }
+                    _ => {
+                        return Err(runtime_error(
+                            proto,
+                            pc,
+                            "invalid pseudo-instruction after CLOSURE",
+                        ));
+                    }
+                }
+            }
+
+            let cl_ref = state.gc.alloc_closure(Closure::Lua(new_cl));
+            state.stack_set(ra, Val::Function(cl_ref));
+        }
+        OpCode::Close => {
+            state.close_upvalues(ra);
+        }
+        _ => {}
+    }
+    Ok(pc)
+}
+
+/// OP_VARARG: copy varargs into registers.
+///
+/// PUC-Rio: the OP_VARARG case in `lvm.c`.
+#[allow(clippy::too_many_arguments)]
+fn exec_vararg(
+    state: &mut LuaState,
+    proto: &Proto,
+    pc: usize,
+    base: usize,
+    ra: usize,
+    instr: Instruction,
+) -> usize {
+    let b = instr.b() as i32;
+    let ci_func = state.call_stack[state.ci].func;
+    // Varargs are stored between ci.func+1 and base.
+    let vararg_start = ci_func + 1 + proto.num_params as usize;
+    let num_varargs = base.saturating_sub(vararg_start);
+
+    let wanted = if b == 0 {
+        // B==0: copy all varargs, adjust top.
+        num_varargs
+    } else {
+        (b - 1) as usize
+    };
+
+    // Ensure stack space.
+    state.ensure_stack(ra + wanted);
+
+    for i in 0..wanted {
+        if i < num_varargs {
+            let val = state.stack_get(vararg_start + i);
+            state.stack_set(ra + i, val);
+        } else {
+            state.stack_set(ra + i, Val::Nil);
+        }
+    }
+
+    if b == 0 {
+        state.top = ra + wanted;
+    }
+    pc
+}
+
+/// Unary arithmetic: OP_UNM, OP_NOT.
+///
+/// PUC-Rio: the OP_UNM/OP_NOT cases in `lvm.c`.
+#[allow(clippy::too_many_arguments)]
+fn exec_unary_ops(
+    state: &mut LuaState,
+    proto: &Proto,
+    pc: usize,
+    base: usize,
+    ra: usize,
+    instr: Instruction,
+) -> LuaResult<usize> {
+    match instr.opcode() {
+        OpCode::Unm => {
+            let b = instr.b() as usize;
+            let b_val = state.stack_get(base + b);
+            if let Some(nb) = coerce_to_number(b_val, &state.gc) {
+                state.stack_set(ra, Val::Num(-nb));
+            } else {
+                // __unm: try on the single operand only
+                let tm = get_tm_for_val(&state.gc, b_val, TMS::Unm);
+                match tm {
+                    Some(tm_val) => {
+                        state.call_stack[state.ci].saved_pc = pc;
+                        call_tm_res(state, tm_val, b_val, b_val, ra)?;
+                    }
+                    None => {
+                        return Err(type_error(
+                            state,
+                            proto,
+                            pc,
+                            base,
+                            b,
+                            "perform arithmetic on",
+                        ));
+                    }
+                }
+            }
+        }
+        OpCode::Not => {
+            let b = instr.b() as usize;
+            let b_val = state.stack_get(base + b);
+            state.stack_set(ra, Val::Bool(!b_val.is_truthy()));
+        }
+        _ => {}
+    }
+    Ok(pc)
+}
+
+/// String operations: OP_LEN, OP_CONCAT.
+///
+/// PUC-Rio: the OP_LEN/OP_CONCAT cases in `lvm.c`.
+#[allow(clippy::too_many_arguments)]
+fn exec_string_ops(
+    state: &mut LuaState,
+    proto: &Proto,
+    pc: usize,
+    base: usize,
+    ra: usize,
+    instr: Instruction,
+) -> LuaResult<usize> {
+    match instr.opcode() {
+        OpCode::Len => {
+            let b = instr.b() as usize;
+            let b_val = state.stack_get(base + b);
+            match b_val {
+                Val::Str(r) => {
+                    let s = state
+                        .gc
+                        .string_arena
+                        .get(r)
+                        .ok_or_else(|| runtime_error_simple("invalid string reference"))?;
+                    state.stack_set(ra, Val::Num(s.len() as f64));
+                }
+                Val::Table(r) => {
+                    // Lua 5.1.1: tables always use raw length (no __len).
+                    let t = state
+                        .gc
+                        .tables
+                        .get(r)
+                        .ok_or_else(|| runtime_error_simple("invalid table reference"))?;
+                    let len = t.len(&state.gc.string_arena) as f64;
+                    state.stack_set(ra, Val::Num(len));
+                }
+                _ => {
+                    // Try __len metamethod for other types.
+                    let tm = get_tm_for_val(&state.gc, b_val, TMS::Len);
+                    if let Some(tm_val) = tm {
+                        state.call_stack[state.ci].saved_pc = pc;
+                        call_tm_res(state, tm_val, b_val, Val::Nil, ra)?;
+                    } else {
+                        return Err(type_error(state, proto, pc, base, b, "get length of"));
+                    }
+                }
+            }
+        }
+        OpCode::Concat => {
+            state.gc_check()?;
+            let b = instr.b() as usize;
+            let c = instr.c() as usize;
+            state.call_stack[state.ci].saved_pc = pc;
+            vm_concat(state, base, b, c, proto, pc)?;
+            // The result is in R(base+b). Copy to R(A) if needed.
+            if ra != base + b {
+                let val = state.stack_get(base + b);
+                state.stack_set(ra, val);
+            }
+        }
+        _ => {}
+    }
+    Ok(pc)
+}
+
+/// Comparison and test ops: OP_EQ, OP_LT, OP_LE, OP_TEST, OP_TESTSET.
+/// All are conditional jumps: jump when the tested condition matches A (or
+/// the instruction's C flag for the test ops).
+///
+/// PUC-Rio: the OP_EQ/OP_LT/OP_LE/OP_TEST/OP_TESTSET cases in `lvm.c`.
+#[allow(clippy::too_many_arguments)]
+fn exec_compare_ops(
+    state: &mut LuaState,
+    proto: &Proto,
+    pc: usize,
+    base: usize,
+    ra: usize,
+    a: usize,
+    instr: Instruction,
+) -> LuaResult<usize> {
+    let jump = match instr.opcode() {
+        OpCode::Eq => {
+            let b_val = rk(&state.stack, base, &proto.constants, instr.b());
+            let c_val = rk(&state.stack, base, &proto.constants, instr.c());
+            let equal = if val_equal(b_val, c_val, &state.gc) {
+                // Raw-equal succeeded.
+                true
+            } else if std::mem::discriminant(&b_val) != std::mem::discriminant(&c_val) {
+                // Different types are never equal (no metamethod).
+                false
+            } else {
+                // Same type, not raw-equal. Try __eq metamethod.
+                // Only tables and userdata support __eq.
+                let tm = match (b_val, c_val) {
+                    (Val::Table(r1), Val::Table(r2)) => {
+                        let mt1 = state.gc.tables.get(r1).and_then(Table::metatable);
+                        let mt2 = state.gc.tables.get(r2).and_then(Table::metatable);
+                        get_comp_tm(
+                            &state.gc.tables,
+                            &state.gc.string_arena,
+                            mt1,
+                            mt2,
+                            TMS::Eq,
+                            &state.gc.tm_names,
+                        )
+                    }
+                    (Val::Userdata(r1), Val::Userdata(r2)) => {
+                        let mt1 = state.gc.userdata.get(r1).and_then(Userdata::metatable);
+                        let mt2 = state.gc.userdata.get(r2).and_then(Userdata::metatable);
+                        get_comp_tm(
+                            &state.gc.tables,
+                            &state.gc.string_arena,
+                            mt1,
+                            mt2,
+                            TMS::Eq,
+                            &state.gc.tm_names,
+                        )
+                    }
+                    _ => None,
+                };
+                if let Some(tm_val) = tm {
+                    state.call_stack[state.ci].saved_pc = pc;
+                    let res = state.top;
+                    call_tm_res(state, tm_val, b_val, c_val, res)?;
+                    // PUC-Rio reads from L->top after callTMres
+                    // decrements it. We saved the result position.
+                    state.stack_get(res).is_truthy()
+                } else {
+                    false
+                }
+            };
+            equal == (a != 0)
+        }
+        OpCode::Lt => {
+            let b_val = rk(&state.stack, base, &proto.constants, instr.b());
+            let c_val = rk(&state.stack, base, &proto.constants, instr.c());
+            state.call_stack[state.ci].saved_pc = pc;
+            let result = val_less_than(b_val, c_val, state, proto, pc)?;
+            result == (a != 0)
+        }
+        OpCode::Le => {
+            let b_val = rk(&state.stack, base, &proto.constants, instr.b());
+            let c_val = rk(&state.stack, base, &proto.constants, instr.c());
+            state.call_stack[state.ci].saved_pc = pc;
+            let result = val_less_equal(b_val, c_val, state, proto, pc)?;
+            result == (a != 0)
+        }
+        OpCode::Test => {
+            let val = state.stack_get(ra);
+            let c = instr.c() != 0;
+            val.is_truthy() == c
+        }
+        OpCode::TestSet => {
+            // R(A) is written when the jump is taken -- handle inline.
+            let b = instr.b() as usize;
+            let rb = state.stack_get(base + b);
+            let c = instr.c() != 0;
+            if rb.is_truthy() != c {
+                return Ok(pc + 1);
+            }
+            state.stack_set(ra, rb);
+            let jump_instr = Instruction::from_raw(proto.code[pc]);
+            return Ok(((pc as i64) + i64::from(jump_instr.sbx()) + 1) as usize);
+        }
+        _ => false,
+    };
+    // PUC-Rio: if (result == A) then dojump; pc++.
+    // dojump adds sbx to pc (can be negative). We combine
+    // with the +1 to avoid usize underflow on the intermediate.
+    if jump {
+        let jump_instr = Instruction::from_raw(proto.code[pc]);
+        Ok(((pc as i64) + i64::from(jump_instr.sbx()) + 1) as usize)
+    } else {
+        Ok(pc + 1)
+    }
+}
+
+/// Binary arithmetic (OP_ADD .. OP_POW): coerce both operands, apply the
+/// operation, or fall back to the corresponding binary metamethod.
+///
+/// PUC-Rio: the OP_ADD..OP_POW cases in `lvm.c`.
+#[allow(clippy::too_many_arguments)]
+fn exec_binop(
+    state: &mut LuaState,
+    proto: &Proto,
+    pc: usize,
+    base: usize,
+    ra: usize,
+    instr: Instruction,
+    apply: impl FnOnce(f64, f64) -> f64,
+    tms: TMS,
+) -> LuaResult<usize> {
+    let b_val = rk(&state.stack, base, &proto.constants, instr.b());
+    let c_val = rk(&state.stack, base, &proto.constants, instr.c());
+    if let (Some(nb), Some(nc)) = (
+        coerce_to_number(b_val, &state.gc),
+        coerce_to_number(c_val, &state.gc),
+    ) {
+        state.stack_set(ra, Val::Num(apply(nb, nc)));
+    } else {
+        state.call_stack[state.ci].saved_pc = pc;
+        call_bin_tm(
+            state,
+            b_val,
+            c_val,
+            ra,
+            tms,
+            proto,
+            pc,
+            base,
+            instr.b(),
+            instr.c(),
+        )?;
+    }
+    Ok(pc)
+}
+
+/// Data movement: OP_MOVE, OP_LOADK, OP_LOADBOOL, OP_LOADNIL.
+///
+/// PUC-Rio: the OP_MOVE..OP_LOADNIL cases in `lvm.c`.
+#[allow(clippy::too_many_arguments)]
+fn exec_data_ops(
+    state: &mut LuaState,
+    proto: &Proto,
+    pc: usize,
+    base: usize,
+    ra: usize,
+    a: usize,
+    instr: Instruction,
+) -> usize {
+    match instr.opcode() {
+        OpCode::Move => {
+            let b = instr.b() as usize;
+            let val = state.stack_get(base + b);
+            state.stack_set(ra, val);
+        }
+        OpCode::LoadK => {
+            let bx = instr.bx() as usize;
+            let val = proto.constants[bx];
+            state.stack_set(ra, val);
+        }
+        OpCode::LoadBool => {
+            let b = instr.b();
+            state.stack_set(ra, Val::Bool(b != 0));
+            if instr.c() != 0 {
+                return pc + 1; // skip next instruction
+            }
+        }
+        OpCode::LoadNil => {
+            let b = instr.b() as usize;
+            // Set registers A through B to nil.
+            for i in a..=b {
+                state.stack_set(base + i, Val::Nil);
+            }
+        }
+        _ => {}
+    }
+    pc
+}
+
+/// Globals: OP_GETGLOBAL, OP_SETGLOBAL.
+///
+/// PUC-Rio: the OP_GETGLOBAL/OP_SETGLOBAL cases in `lvm.c`.
+#[allow(clippy::too_many_arguments)]
+fn exec_global_ops(
+    state: &mut LuaState,
+    proto: &Proto,
+    env: GcRef<Table>,
+    pc: usize,
+    base: usize,
+    ra: usize,
+    instr: Instruction,
+) -> LuaResult<usize> {
+    match instr.opcode() {
+        OpCode::GetGlobal => {
+            let bx = instr.bx() as usize;
+            let key = proto.constants[bx];
+            state.call_stack[state.ci].saved_pc = pc;
+            vm_gettable(state, Val::Table(env), key, ra, proto, pc, base, None)?;
+        }
+        OpCode::SetGlobal => {
+            let bx = instr.bx() as usize;
+            let key = proto.constants[bx];
+            let val = state.stack_get(ra);
+            state.call_stack[state.ci].saved_pc = pc;
+            vm_settable(state, Val::Table(env), key, val, proto, pc, base, None)?;
+        }
+        _ => {}
+    }
+    Ok(pc)
+}
+
+/// Table access: OP_GETTABLE, OP_SETTABLE, OP_NEWTABLE, OP_OPSelf.
+///
+/// PUC-Rio: the OP_GETTABLE/OP_SETTABLE/OP_NEWTABLE/OP_OPSelf cases in
+/// `lvm.c`.
+#[allow(clippy::too_many_arguments)]
+fn exec_table_ops(
+    state: &mut LuaState,
+    proto: &Proto,
+    pc: usize,
+    base: usize,
+    ra: usize,
+    a: usize,
+    instr: Instruction,
+) -> LuaResult<usize> {
+    match instr.opcode() {
+        OpCode::GetTable => {
+            let b = instr.b() as usize;
+            let table_val = state.stack_get(base + b);
+            let key = rk(&state.stack, base, &proto.constants, instr.c());
+            state.call_stack[state.ci].saved_pc = pc;
+            vm_gettable(state, table_val, key, ra, proto, pc, base, Some(b))?;
+        }
+        OpCode::SetTable => {
+            let table_val = state.stack_get(ra);
+            let key = rk(&state.stack, base, &proto.constants, instr.b());
+            let val = rk(&state.stack, base, &proto.constants, instr.c());
+            state.call_stack[state.ci].saved_pc = pc;
+            vm_settable(state, table_val, key, val, proto, pc, base, Some(a))?;
+        }
+        OpCode::NewTable => {
+            state.gc_check()?;
+            let narray = fb2int(instr.b()) as usize;
+            let nhash = fb2int(instr.c()) as usize;
+            let t = state.gc.alloc_table(Table::with_sizes(narray, nhash));
+            state.stack_set(ra, Val::Table(t));
+        }
+        OpCode::OpSelf => {
+            let b = instr.b() as usize;
+            let table_val = state.stack_get(base + b);
+            // R(A+1) := R(B) -- save table for method call
+            state.stack_set(ra + 1, table_val);
+            let key = rk(&state.stack, base, &proto.constants, instr.c());
+            state.call_stack[state.ci].saved_pc = pc;
+            vm_gettable(state, table_val, key, ra, proto, pc, base, Some(b))?;
+        }
+        _ => {}
+    }
+    Ok(pc)
+}
+
+/// OP_SETLIST: flush the stack into a table in chunks.
+///
+/// PUC-Rio: the OP_SETLIST case in `lvm.c`, including the
+/// luaH_resizearray pre-allocation.
+#[allow(clippy::too_many_arguments)]
+fn exec_set_list(
+    state: &mut LuaState,
+    proto: &Proto,
+    mut pc: usize,
+    base: usize,
+    ra: usize,
+    a: usize,
+    instr: Instruction,
+) -> LuaResult<usize> {
+    let mut n = instr.b() as usize;
+    let mut c = instr.c() as usize;
+
+    if n == 0 {
+        n = state.top - ra - 1;
+        state.top = state.call_stack[state.ci].top;
+    }
+    if c == 0 {
+        // Next instruction contains the real C value.
+        c = proto.code[pc] as usize;
+        pc += 1;
+    }
+
+    let Val::Table(table_ref) = state.stack_get(ra) else {
+        return Err(type_error(state, proto, pc, base, a, "index"));
+    };
+
+    let offset = (c - 1) * LFIELDS_PER_FLUSH as usize;
+    let last = offset + n;
+
+    // Pre-allocate array to exact size needed (PUC-Rio
+    // luaH_resizearray). Without this, each insert beyond
+    // the current array size triggers rehash, which rounds
+    // up to a power of 2.
+    if let Some(table) = state.gc.tables.get_mut(table_ref) {
+        let mem_before = table.estimated_memory();
+        table.ensure_array_capacity(last);
+        let mem_after = table.estimated_memory();
+        if mem_after > mem_before {
+            state.gc.gc_state.total_bytes += mem_after - mem_before;
+        }
+    }
+    if state.gc.gc_state.total_bytes > state.gc.gc_state.alloc_limit {
+        return Err(crate::LuaError::Memory);
+    }
+
+    for i in 1..=n {
+        let val = state.stack_get(ra + i);
+        let key = Val::Num((offset + i) as f64);
+        table_set(state, table_ref, key, val)?;
+    }
+    Ok(pc)
 }
 
 // ---------------------------------------------------------------------------

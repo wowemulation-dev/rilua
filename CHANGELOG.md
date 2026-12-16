@@ -39,6 +39,9 @@ and this project adheres to
   attributes; the four lints are already allowed crate-wide in
   `Cargo.toml`. The `cast_lossless` and `trivial_numeric_casts`
   allows not covered by the crate-wide config remain.
+- *(vm)* split the 963-line `execute()` dispatch loop into 12
+  per-opcode-group helpers; behavior byte-identical (oracle and
+  PUC-Rio suite verify)
 - *(dynmod)* reject a null `RILUA_MODULE_INFO` symbol instead of
   dereferencing it; `dlsym` can legitimately return null
 

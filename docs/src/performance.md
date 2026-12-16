@@ -346,6 +346,13 @@ potential gains, ordered by impact:
 `constructs.lua` is the heaviest test and the largest absolute gap.
 It exercises the main `execute()` loop with deeply nested control flow.
 
+Since 2026-12-16 `execute()` is split into 12 per-opcode-group
+helpers (`exec_binop`, `exec_data_ops`, ...): the dispatch loop is a
+single match that routes to helpers, each returning the new pc.
+`Call`, `TailCall`, and `Return` stay inline - they are the loop's
+control plane. Measured cost of the split on PGO builds: +0.3%
+instructions, ~2-3% cycles, within gate tolerance.
+
 - **Instruction dispatch**: the `match`-based dispatch in `execute()`
   is the hot path. Layout optimization, opcode reordering to improve
   branch prediction, and reducing per-instruction overhead would have
