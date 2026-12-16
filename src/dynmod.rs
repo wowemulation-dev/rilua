@@ -129,9 +129,21 @@ macro_rules! export_module_info {
 ///
 /// Returns `Ok(())` if the module is ABI-compatible, or `Err(message)`
 /// describing the mismatch.
-#[allow(unsafe_code)]
+#[expect(
+    unsafe_code,
+    reason = "dereferences the module's RILUA_MODULE_INFO symbol"
+)]
 pub(crate) fn validate_module_info(lib: &DynLib) -> Result<(), String> {
     let ptr = lib.symbol("RILUA_MODULE_INFO")?;
+    if ptr.is_null() {
+        return Err(format!("'RILUA_MODULE_INFO' is null in '{}'", lib.path()));
+    }
+    // SAFETY: The pointer comes from a loaded library exporting the
+    // static RiluaModuleInfo struct via this crate's module macro. The
+    // struct is repr(C) POD, so the cast matches the exported layout.
+    // The library stays mapped for the duration of this call (the
+    // DynLib handle is alive), and the magic and ABI checks below
+    // reject incompatible modules before any further use.
     let info = unsafe { &*(ptr as *const RiluaModuleInfo) };
 
     if info.magic != RILUA_MODULE_MAGIC {
@@ -181,7 +193,7 @@ pub(crate) fn validate_module_info(lib: &DynLib) -> Result<(), String> {
 ///
 /// The caller must have already called [`validate_module_info`] on this
 /// library. Returns the entry point function pointer.
-#[allow(unsafe_code)]
+#[expect(unsafe_code, reason = "casts a validated symbol to a fn pointer")]
 pub(crate) fn load_entry_point(
     lib: &DynLib,
     symbol_name: &str,
@@ -194,6 +206,11 @@ pub(crate) fn load_entry_point(
             lib.path()
         ));
     }
+    // SAFETY: The pointer is non-null (checked above) and comes from a
+    // library already validated by validate_module_info (magic and ABI
+    // version match). Modules are built against this crate's LuaState
+    // layout, so the symbol conforms to RiluaModuleEntry. transmute is
+    // required because `as` cannot cast a unit pointer to a fn pointer.
     let func: RiluaModuleEntry = unsafe { std::mem::transmute(ptr) };
     Ok(func)
 }
@@ -202,12 +219,17 @@ pub(crate) fn load_entry_point(
 ///
 /// Wraps the call in `catch_unwind` to convert panics into Lua errors.
 /// Returns the number of values pushed on success.
-#[allow(unsafe_code)]
+#[expect(unsafe_code, reason = "calls the module entry point")]
 pub(crate) fn call_entry_point(
     entry: RiluaModuleEntry,
     state: &mut LuaState,
 ) -> Result<i32, String> {
     let state_ptr: *mut LuaState = state;
+    // SAFETY: The entry is a RiluaModuleEntry loaded from a validated
+    // module (see load_entry_point). state_ptr points at a live LuaState
+    // (from &mut state, exclusively borrowed for the call). catch_unwind
+    // keeps a panic inside the module from unwinding across the
+    // extern "C" boundary.
     match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| unsafe { entry(state_ptr) })) {
         Ok(n) => {
             if n < 0 {

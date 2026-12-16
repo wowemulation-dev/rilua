@@ -53,7 +53,7 @@ fn push_error(state: &mut LuaState, filename: &str, err: &std::io::Error) -> u32
 /// `os.clock()` -- Returns CPU time used by the program in seconds.
 ///
 /// Matches PUC-Rio: `(lua_Number)clock() / CLOCKS_PER_SEC`.
-#[allow(unsafe_code)]
+#[expect(unsafe_code, reason = "libc clock() returns CPU-time ticks")]
 pub fn os_clock(state: &mut LuaState) -> LuaResult<u32> {
     let ticks = unsafe { clock() };
     #[allow(clippy::cast_precision_loss, clippy::cast_lossless)]
@@ -123,7 +123,8 @@ fn get_date_bool_field(state: &mut LuaState, table_ref: GcRef<Table>, key: &str)
 /// Table arg: reads year/month/day (required), hour/min/sec (optional,
 /// defaults 12/0/0), isdst (optional). Returns timestamp or nil if
 /// mktime fails.
-#[allow(unsafe_code, clippy::field_reassign_with_default)]
+#[expect(unsafe_code, reason = "libc mktime on a locally built tm struct")]
+#[allow(clippy::field_reassign_with_default)]
 pub fn os_time(state: &mut LuaState) -> LuaResult<u32> {
     if nargs(state) == 0 || matches!(arg(state, 0), Val::Nil) {
         // No args: current time via Rust std (no FFI needed).
@@ -156,6 +157,8 @@ pub fn os_time(state: &mut LuaState) -> LuaResult<u32> {
     tm.tm_year = year - 1900; // Lua full year -> C offset from 1900
     tm.tm_isdst = isdst;
 
+    // SAFETY: tm is a local Tm, fully initialized above; the raw
+    // pointer is valid and exclusive for the duration of the call.
     let t = unsafe { mktime(&raw mut tm) };
     if t == -1 {
         state.push(Val::Nil);
@@ -176,7 +179,7 @@ pub fn os_time(state: &mut LuaState) -> LuaResult<u32> {
 /// Default format: "%c". Prefix "!" forces UTC. Format "*t" returns a
 /// table with fields: sec, min, hour, day, month, year, wday, yday, isdst.
 /// Otherwise uses strftime with a 256-byte buffer.
-#[allow(unsafe_code)]
+#[expect(unsafe_code, reason = "libc strftime writes into a local buffer")]
 pub fn os_date(state: &mut LuaState) -> LuaResult<u32> {
     // Get format string (default "%c").
     let format_bytes = if nargs(state) > 0 && !matches!(arg(state, 0), Val::Nil) {
@@ -228,6 +231,9 @@ pub fn os_date(state: &mut LuaState) -> LuaResult<u32> {
     fmt_c.extend_from_slice(fmt);
     fmt_c.push(0);
 
+    // SAFETY: buf is a local 256-byte array; fmt_c is NUL-terminated
+    // (built above); tm is a local struct populated earlier in this
+    // function. strftime writes at most buf.len() bytes.
     let n = unsafe { strftime(buf.as_mut_ptr(), buf.len(), fmt_c.as_ptr(), &raw const tm) };
 
     if n == 0 && !fmt.is_empty() {
@@ -448,7 +454,7 @@ pub fn os_tmpname(state: &mut LuaState) -> LuaResult<u32> {
 /// Returns the current locale name after the change, or nil if invalid.
 /// Category is one of: "all", "collate", "ctype", "monetary", "numeric",
 /// "time". Default category is "all".
-#[allow(unsafe_code)]
+#[expect(unsafe_code, reason = "setlocale/CStr on C-runtime-owned strings")]
 pub fn os_setlocale(state: &mut LuaState) -> LuaResult<u32> {
     // Locale argument: nil means query only (NULL in C).
     let locale_arg = state.opt_string(1)?;
@@ -483,12 +489,18 @@ pub fn os_setlocale(state: &mut LuaState) -> LuaResult<u32> {
         None => std::ptr::null(),
     };
 
+    // SAFETY: locale_ptr is null (query mode) or points at the
+    // NUL-terminated locale_buf, kept alive by the Option<Vec> binding
+    // above for the duration of the call.
     let result = unsafe { setlocale(cat, locale_ptr) };
 
     if result.is_null() {
         state.push(Val::Nil);
     } else {
         // Convert C string to Lua string.
+        // SAFETY: result is non-null (checked above) and, per the C
+        // contract, points at a NUL-terminated string owned by the C
+        // runtime.
         let cstr = unsafe { std::ffi::CStr::from_ptr(result.cast()) };
         let s = state.gc.intern_string(cstr.to_bytes());
         state.push(Val::Str(s));
@@ -520,7 +532,7 @@ mod tests {
     }
 
     #[test]
-    #[allow(unsafe_code)]
+    #[expect(unsafe_code, reason = "libc clock() in a direct C-API test")]
     fn libc_clock_returns_nonnegative() {
         let ticks = unsafe { clock() };
         assert!(ticks >= 0);
@@ -534,7 +546,7 @@ mod tests {
     }
 
     #[test]
-    #[allow(unsafe_code)]
+    #[expect(unsafe_code, reason = "libc mktime on a locally built tm struct")]
     fn c_localtime_roundtrip() {
         let t: TimeT = 1_000_000_000; // 2001-09-09 01:46:40 UTC
         let mut tm = Tm::default();
@@ -557,7 +569,10 @@ mod tests {
     }
 
     #[test]
-    #[allow(unsafe_code)]
+    #[expect(
+        unsafe_code,
+        reason = "libc strftime into a local buffer, NUL-terminated format"
+    )]
     fn libc_strftime_basic() {
         let t: TimeT = 0;
         let mut tm = Tm::default();

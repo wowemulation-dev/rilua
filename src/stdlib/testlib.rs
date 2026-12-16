@@ -1049,8 +1049,14 @@ fn testc_remote(state: &mut LuaState, ud_ref: GcRef<Userdata>) -> LuaResult<u32>
         .map(|rs| rs.ptr)
         .ok_or_else(|| runtime_error("testC: invalid remote state"))?;
 
-    // Safety: we trust that the pointer is valid (created by T.newstate).
-    #[allow(unsafe_code)]
+    // SAFETY: remote_ptr was boxed by t_newstate and is owned by this
+    // userdata until T.closestate. Test-library code: only harness-
+    // controlled test programs reach this path, and nested calls that
+    // alias the same remote state are not guarded against.
+    #[expect(
+        unsafe_code,
+        reason = "dereferences the boxed remote state owned by this userdata"
+    )]
     let remote = unsafe { &mut *remote_ptr };
 
     // Run the program on the remote state.
@@ -1532,9 +1538,14 @@ struct RemoteState {
     ptr: *mut LuaState,
 }
 
-// RemoteState must be Send for the Mutex-wrapped global state.
-// The pointer is only accessed from a single thread at a time.
-#[allow(unsafe_code)]
+// SAFETY: The `send` feature makes `Lua` Send; userdata payloads must be
+// Send to keep that guarantee. RemoteState wraps a boxed LuaState by raw
+// pointer; a LuaState has no thread affinity, and states move between
+// threads only under exclusive ownership.
+#[expect(
+    unsafe_code,
+    reason = "userdata payload must be Send under the send feature"
+)]
 unsafe impl Send for RemoteState {}
 
 /// Creates a new independent Lua state, returned as a userdata.
@@ -1564,8 +1575,11 @@ pub fn t_closestate(state: &mut LuaState) -> LuaResult<u32> {
         .map(|rs| rs.ptr)
         .ok_or_else(|| runtime_error("closestate: invalid remote state"))?;
 
-    // Safety: we created this pointer in t_newstate.
-    #[allow(unsafe_code)]
+    // SAFETY: The pointer was boxed by t_newstate and owned by this
+    // userdata; this is its single deallocation. The userdata is not
+    // invalidated here, so callers must close each state exactly once -
+    // a second T.closestate on the same reference would double-free.
+    #[expect(unsafe_code, reason = "reclaims the box created by t_newstate")]
     unsafe {
         drop(Box::from_raw(ptr));
     }
@@ -1593,8 +1607,14 @@ pub fn t_doremote(state: &mut LuaState) -> LuaResult<u32> {
         .map(|rs| rs.ptr)
         .ok_or_else(|| runtime_error("doremote: invalid remote state"))?;
 
-    // Safety: pointer created by t_newstate.
-    #[allow(unsafe_code)]
+    // SAFETY: remote_ptr was boxed by t_newstate and is owned by this
+    // userdata until T.closestate. Test-library code: only harness-
+    // controlled test programs reach this path, and nested calls that
+    // alias the same remote state are not guarded against.
+    #[expect(
+        unsafe_code,
+        reason = "dereferences the boxed remote state owned by this userdata"
+    )]
     let remote = unsafe { &mut *remote_ptr };
 
     // Compile and run in the remote state.
@@ -1689,7 +1709,14 @@ pub fn t_loadlib(state: &mut LuaState) -> LuaResult<u32> {
         .map(|rs| rs.ptr)
         .ok_or_else(|| runtime_error("loadlib: invalid remote state"))?;
 
-    #[allow(unsafe_code)]
+    // SAFETY: remote_ptr was boxed by t_newstate and is owned by this
+    // userdata until T.closestate. Test-library code: only harness-
+    // controlled test programs reach this path, and nested calls that
+    // alias the same remote state are not guarded against.
+    #[expect(
+        unsafe_code,
+        reason = "dereferences the boxed remote state owned by this userdata"
+    )]
     let remote = unsafe { &mut *remote_ptr };
 
     // Register library opener functions as globals.

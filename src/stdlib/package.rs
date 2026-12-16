@@ -1032,7 +1032,11 @@ fn ll_loadfunc(state: &mut LuaState, path: &str, sym_name: &str) -> LuaResult<u3
 /// wrapper reads it back, casts to `RiluaModuleEntry`, and calls it with
 /// `catch_unwind`.
 #[cfg(feature = "dynmod")]
-#[allow(unsafe_code, clippy::unnecessary_wraps)]
+#[expect(
+    unsafe_code,
+    reason = "casts the entry point back from a LightUserdata upvalue"
+)]
+#[allow(clippy::unnecessary_wraps)]
 fn make_module_wrapper(
     state: &mut LuaState,
     entry: crate::dynmod::RiluaModuleEntry,
@@ -1062,6 +1066,11 @@ fn make_module_wrapper(
             return Err(runtime_error("dynmod wrapper: bad upvalue"));
         };
 
+        // SAFETY: This LightUserdata payload was written by
+        // make_module_wrapper (`entry as usize`) from a RiluaModuleEntry
+        // that load_entry_point null-checked and ABI-validated. The
+        // upvalue is only written by this module, so the round trip
+        // preserves the function pointer.
         let entry: crate::dynmod::RiluaModuleEntry = unsafe { std::mem::transmute(ptr) };
 
         match crate::dynmod::call_entry_point(entry, state) {

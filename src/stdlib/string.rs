@@ -161,9 +161,11 @@ pub fn str_reverse(state: &mut LuaState) -> LuaResult<u32> {
 
 /// `string.lower(s)` -- Returns the string with all uppercase letters lowered.
 /// Uses libc `tolower` for locale-aware conversion (matching PUC-Rio).
-#[allow(unsafe_code)]
+#[expect(unsafe_code, reason = "libc tolower on u8-widened ints (in-domain)")]
 pub fn str_lower(state: &mut LuaState) -> LuaResult<u32> {
     let s = state.check_string(1)?;
+    // SAFETY: c is a u8 widened to i32. tolower's domain is values
+    // representable as unsigned char (plus EOF), so 0-255 is in range.
     let lowered: Vec<u8> = s
         .iter()
         .map(|&c| unsafe { tolower(i32::from(c)) as u8 })
@@ -179,9 +181,11 @@ pub fn str_lower(state: &mut LuaState) -> LuaResult<u32> {
 
 /// `string.upper(s)` -- Returns the string with all lowercase letters raised.
 /// Uses libc `toupper` for locale-aware conversion (matching PUC-Rio).
-#[allow(unsafe_code)]
+#[expect(unsafe_code, reason = "libc toupper on u8-widened ints (in-domain)")]
 pub fn str_upper(state: &mut LuaState) -> LuaResult<u32> {
     let s = state.check_string(1)?;
+    // SAFETY: c is a u8 widened to i32. toupper's domain is values
+    // representable as unsigned char (plus EOF), so 0-255 is in range.
     let uppered: Vec<u8> = s
         .iter()
         .map(|&c| unsafe { toupper(i32::from(c)) as u8 })
@@ -875,7 +879,7 @@ use crate::platform::{
 
 /// Match a character against a character class letter.
 /// Uses libc functions for locale-aware classification (matching PUC-Rio).
-#[allow(unsafe_code)]
+#[expect(unsafe_code, reason = "libc character-class tests on u8-widened ints")]
 fn matchclass(ch: u8, class: u8) -> bool {
     // Fast path: ASCII-only classes use inline matching.
     if ch < 128 && class.is_ascii_lowercase() {

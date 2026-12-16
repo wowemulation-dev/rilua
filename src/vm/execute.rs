@@ -33,7 +33,7 @@ use crate::platform::{localeconv, strcoll, strtod};
 ///
 /// Returns `Some((value, bytes_consumed))` on success, `None` if no
 /// conversion was performed (endptr == nptr).
-#[allow(unsafe_code)]
+#[expect(unsafe_code, reason = "libc strtod requires a NUL-terminated C string")]
 pub(crate) fn libc_strtod(s: &[u8]) -> Option<(f64, usize)> {
     // strtod requires NUL-terminated input.
     let mut buf = Vec::with_capacity(s.len() + 1);
@@ -52,17 +52,21 @@ pub(crate) fn libc_strtod(s: &[u8]) -> Option<(f64, usize)> {
 
 /// Returns the locale's decimal point character (from `localeconv()`).
 /// Falls back to `'.'` if unavailable.
-#[allow(unsafe_code)]
+#[expect(unsafe_code, reason = "localeconv returns a borrowed static struct")]
 pub(crate) fn locale_decimal_point() -> u8 {
     // SAFETY: localeconv() returns a pointer to a static struct.
     let lc = unsafe { localeconv() };
     if lc.is_null() {
         return b'.';
     }
+    // SAFETY: lc is non-null (checked above) and points at the static
+    // struct owned by the C runtime; the field read borrows it.
     let dp = unsafe { (*lc).decimal_point };
     if dp.is_null() {
         return b'.';
     }
+    // SAFETY: dp is non-null (checked above) and points at a NUL-
+    // terminated character within the static locale data.
     let ch = unsafe { *dp };
     if ch == 0 { b'.' } else { ch }
 }
@@ -2318,7 +2322,7 @@ fn val_equal(a: Val, b: Val, gc: &Gc) -> bool {
 /// Compare two Lua strings using `strcoll` (locale-aware), matching
 /// PUC-Rio's `l_strcmp` in `lvm.c`. Handles embedded null bytes by
 /// iterating over null-terminated segments.
-#[allow(unsafe_code)]
+#[expect(unsafe_code, reason = "libc strcoll requires NUL-terminated strings")]
 pub(crate) fn l_strcmp(left: &[u8], right: &[u8]) -> std::cmp::Ordering {
     let mut l = left;
     let mut r = right;

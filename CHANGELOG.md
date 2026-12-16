@@ -29,6 +29,12 @@ and this project adheres to
   canonical `runtime_error()` / `RuntimeError::new()` constructors;
   `LUA_T` dump tags and the CLI version banner deduplicated
 - *(build)* regenerate the PGO profile for the new source state
+- *(unsafe)* replace bare `#[allow(unsafe_code)]` suppressions with
+  staleness-checked `#[expect(unsafe_code, reason = ...)]` and add
+  `// SAFETY:` justifications at pointer, dereference, transmute, and
+  FFI sites; remove suppressions on functions without unsafe code
+- *(dynmod)* reject a null `RILUA_MODULE_INFO` symbol instead of
+  dereferencing it; `dlsym` can legitimately return null
 
 ### Documentation
 

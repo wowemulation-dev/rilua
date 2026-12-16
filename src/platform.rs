@@ -35,7 +35,10 @@ pub(crate) type LibcFile = core::ffi::c_void;
 // The non-inline definitions live in `legacy_stdio_definitions.lib`.
 // All other C runtime functions are in `ucrt.lib`.
 #[cfg(not(target_arch = "wasm32"))]
-#[allow(unsafe_code)]
+#[expect(
+    unsafe_code,
+    reason = "libc FFI declarations (FILE*, strings, ctype, time)"
+)]
 #[cfg_attr(target_env = "msvc", link(name = "ucrt"))]
 #[cfg_attr(target_env = "msvc", link(name = "legacy_stdio_definitions"))]
 #[allow(unknown_lints)]
@@ -104,7 +107,10 @@ unsafe extern "C" {
 /// All stubs are marked `unsafe` to match the `extern "C"` signatures
 /// they replace, so call sites don't need `#[cfg]`-gated `unsafe` blocks.
 #[cfg(target_arch = "wasm32")]
-#[allow(unsafe_code)]
+#[expect(
+    unsafe_code,
+    reason = "WASM fallback stubs mirror the extern C signatures"
+)]
 pub(crate) mod wasm_stubs {
     use super::*;
 
@@ -389,7 +395,10 @@ pub(crate) use wasm_stubs::{
 ///
 /// Returns the number of bytes written, or a negative value on error.
 /// On WASM, always returns -1 (no I/O).
-#[allow(unsafe_code)]
+#[cfg_attr(
+    not(target_arch = "wasm32"),
+    expect(unsafe_code, reason = "variadic libc fprintf")
+)]
 pub(crate) fn c_fprintf_number(stream: *mut LibcFile, d: f64) -> i32 {
     #[cfg(target_arch = "wasm32")]
     {
@@ -408,7 +417,10 @@ pub(crate) fn c_fprintf_number(stream: *mut LibcFile, d: f64) -> i32 {
 ///
 /// Returns `Some(value)` on success, `None` if no number could be read.
 /// On WASM, always returns `None` (no I/O).
-#[allow(unsafe_code)]
+#[cfg_attr(
+    not(target_arch = "wasm32"),
+    expect(unsafe_code, reason = "variadic libc fscanf")
+)]
 pub(crate) fn c_fscanf_number(stream: *mut LibcFile) -> Option<f64> {
     #[cfg(target_arch = "wasm32")]
     {
@@ -439,7 +451,10 @@ pub(crate) struct LConv {
 // SAFETY: LConv only contains a raw pointer to a static byte string.
 // The WASM static instance is immutable and lives for the program lifetime.
 #[cfg(target_arch = "wasm32")]
-#[allow(unsafe_code)]
+#[expect(
+    unsafe_code,
+    reason = "LConv points at static locale data owned by the C runtime"
+)]
 unsafe impl Sync for LConv {}
 
 // ---------------------------------------------------------------------------
@@ -546,7 +561,7 @@ pub(crate) fn current_time() -> TimeT {
 // ---------------------------------------------------------------------------
 
 #[cfg(target_os = "linux")]
-#[allow(unsafe_code)]
+#[expect(unsafe_code, reason = "C runtime standard stream statics")]
 unsafe extern "C" {
     static stdin: *mut LibcFile;
     static stdout: *mut LibcFile;
@@ -554,7 +569,7 @@ unsafe extern "C" {
 }
 
 #[cfg(target_os = "macos")]
-#[allow(unsafe_code)]
+#[expect(unsafe_code, reason = "C runtime standard stream statics")]
 unsafe extern "C" {
     #[link_name = "__stdinp"]
     static stdin: *mut LibcFile;
@@ -565,20 +580,27 @@ unsafe extern "C" {
 }
 
 #[cfg(target_os = "windows")]
-#[allow(unsafe_code)]
+#[expect(unsafe_code, reason = "Windows CRT standard stream accessor")]
 #[cfg_attr(target_env = "msvc", link(name = "ucrt"))]
 unsafe extern "C" {
     fn __acrt_iob_func(index: u32) -> *mut LibcFile;
 }
 
 /// Returns a pointer to C `stdin`.
-#[allow(unsafe_code)]
+#[cfg_attr(
+    not(target_arch = "wasm32"),
+    expect(unsafe_code, reason = "reads the C runtime's stdin pointer")
+)]
 pub(crate) fn c_stdin() -> *mut LibcFile {
     #[cfg(target_arch = "wasm32")]
     {
         std::ptr::null_mut()
     }
     #[cfg(not(target_arch = "wasm32"))]
+    // SAFETY: On Linux/macOS the statics belong to the C runtime and
+    // are valid for the process lifetime; __acrt_iob_func(0) returns
+    // the CRT's stdin. The pointers are owned by the CRT - never
+    // close them.
     unsafe {
         #[cfg(not(target_os = "windows"))]
         {
@@ -592,13 +614,18 @@ pub(crate) fn c_stdin() -> *mut LibcFile {
 }
 
 /// Returns a pointer to C `stdout`.
-#[allow(unsafe_code)]
+#[cfg_attr(
+    not(target_arch = "wasm32"),
+    expect(unsafe_code, reason = "reads the C runtime's stdout pointer")
+)]
 pub(crate) fn c_stdout() -> *mut LibcFile {
     #[cfg(target_arch = "wasm32")]
     {
         std::ptr::null_mut()
     }
     #[cfg(not(target_arch = "wasm32"))]
+    // SAFETY: See c_stdin: CRT-owned pointers; __acrt_iob_func(1)
+    // returns the CRT's stdout.
     unsafe {
         #[cfg(not(target_os = "windows"))]
         {
@@ -612,13 +639,18 @@ pub(crate) fn c_stdout() -> *mut LibcFile {
 }
 
 /// Returns a pointer to C `stderr`.
-#[allow(unsafe_code)]
+#[cfg_attr(
+    not(target_arch = "wasm32"),
+    expect(unsafe_code, reason = "reads the C runtime's stderr pointer")
+)]
 pub(crate) fn c_stderr() -> *mut LibcFile {
     #[cfg(target_arch = "wasm32")]
     {
         std::ptr::null_mut()
     }
     #[cfg(not(target_arch = "wasm32"))]
+    // SAFETY: See c_stdin: CRT-owned pointers; __acrt_iob_func(2)
+    // returns the CRT's stderr.
     unsafe {
         #[cfg(not(target_os = "windows"))]
         {
@@ -636,14 +668,14 @@ pub(crate) fn c_stderr() -> *mut LibcFile {
 // ---------------------------------------------------------------------------
 
 #[cfg(all(not(target_os = "windows"), not(target_arch = "wasm32")))]
-#[allow(unsafe_code)]
+#[expect(unsafe_code, reason = "POSIX popen/pclose declarations")]
 unsafe extern "C" {
     fn popen(command: *const u8, r#type: *const u8) -> *mut LibcFile;
     fn pclose(stream: *mut LibcFile) -> i32;
 }
 
 #[cfg(target_os = "windows")]
-#[allow(unsafe_code)]
+#[expect(unsafe_code, reason = "Windows CRT _popen/_pclose declarations")]
 #[cfg_attr(target_env = "msvc", link(name = "ucrt"))]
 unsafe extern "C" {
     #[link_name = "_popen"]
@@ -653,7 +685,13 @@ unsafe extern "C" {
 }
 
 /// Opens a pipe to a command (POSIX `popen` / Windows `_popen`).
-#[allow(unsafe_code)]
+#[cfg_attr(
+    not(target_arch = "wasm32"),
+    expect(
+        unsafe_code,
+        reason = "popen on caller-provided NUL-terminated strings"
+    )
+)]
 pub(crate) fn c_popen(command: *const u8, mode: *const u8) -> *mut LibcFile {
     #[cfg(target_arch = "wasm32")]
     {
@@ -661,13 +699,18 @@ pub(crate) fn c_popen(command: *const u8, mode: *const u8) -> *mut LibcFile {
         std::ptr::null_mut()
     }
     #[cfg(not(target_arch = "wasm32"))]
+    // SAFETY: command and mode must be NUL-terminated C strings; the
+    // caller owns that contract (io.rs documents it at each call site).
     unsafe {
         popen(command, mode)
     }
 }
 
 /// Closes a pipe opened with `c_popen`.
-#[allow(unsafe_code)]
+#[cfg_attr(
+    not(target_arch = "wasm32"),
+    expect(unsafe_code, reason = "pclose on a stream from c_popen")
+)]
 pub(crate) fn c_pclose(stream: *mut LibcFile) -> i32 {
     #[cfg(target_arch = "wasm32")]
     {
@@ -675,6 +718,8 @@ pub(crate) fn c_pclose(stream: *mut LibcFile) -> i32 {
         -1
     }
     #[cfg(not(target_arch = "wasm32"))]
+    // SAFETY: stream must come from c_popen; pclose waits for the child
+    // process and closes the pipe.
     unsafe {
         pclose(stream)
     }
@@ -685,14 +730,17 @@ pub(crate) fn c_pclose(stream: *mut LibcFile) -> i32 {
 // ---------------------------------------------------------------------------
 
 #[cfg(all(not(target_os = "windows"), not(target_arch = "wasm32")))]
-#[allow(unsafe_code)]
+#[expect(
+    unsafe_code,
+    reason = "POSIX thread-safe localtime_r/gmtime_r declarations"
+)]
 unsafe extern "C" {
     fn localtime_r(timep: *const TimeT, result: *mut Tm) -> *mut Tm;
     fn gmtime_r(timep: *const TimeT, result: *mut Tm) -> *mut Tm;
 }
 
 #[cfg(target_os = "windows")]
-#[allow(unsafe_code)]
+#[expect(unsafe_code, reason = "Windows CRT localtime_s/gmtime_s declarations")]
 #[cfg_attr(target_env = "msvc", link(name = "ucrt"))]
 unsafe extern "C" {
     // Windows reverses parameter order and returns errno_t.
@@ -705,7 +753,10 @@ unsafe extern "C" {
 }
 
 /// Thread-safe `localtime_r` / `localtime_s`. Returns `true` on success.
-#[allow(unsafe_code)]
+#[cfg_attr(
+    not(target_arch = "wasm32"),
+    expect(unsafe_code, reason = "thread-safe localtime_r/localtime_s")
+)]
 pub(crate) fn c_localtime(timep: *const TimeT, result: *mut Tm) -> bool {
     #[cfg(target_arch = "wasm32")]
     {
@@ -713,6 +764,8 @@ pub(crate) fn c_localtime(timep: *const TimeT, result: *mut Tm) -> bool {
         false
     }
     #[cfg(not(target_arch = "wasm32"))]
+    // SAFETY: timep points at a valid TimeT and result at a valid Tm;
+    // both are caller-provided (os.rs owns the contract).
     unsafe {
         #[cfg(not(target_os = "windows"))]
         {
@@ -726,7 +779,10 @@ pub(crate) fn c_localtime(timep: *const TimeT, result: *mut Tm) -> bool {
 }
 
 /// Thread-safe `gmtime_r` / `gmtime_s`. Returns `true` on success.
-#[allow(unsafe_code)]
+#[cfg_attr(
+    not(target_arch = "wasm32"),
+    expect(unsafe_code, reason = "thread-safe gmtime_r/gmtime_s")
+)]
 pub(crate) fn c_gmtime(timep: *const TimeT, result: *mut Tm) -> bool {
     #[cfg(target_arch = "wasm32")]
     {
@@ -734,6 +790,8 @@ pub(crate) fn c_gmtime(timep: *const TimeT, result: *mut Tm) -> bool {
         false
     }
     #[cfg(not(target_arch = "wasm32"))]
+    // SAFETY: timep points at a valid TimeT and result at a valid Tm;
+    // both are caller-provided (os.rs owns the contract).
     unsafe {
         #[cfg(not(target_os = "windows"))]
         {
@@ -860,11 +918,11 @@ pub(crate) mod dynlib {
         path: String,
     }
 
-    // DynLib's handle is a dlopen/LoadLibrary pointer. It can be safely
-    // transferred between threads; only concurrent use is unsafe (prevented
-    // by &mut Lua).
+    // SAFETY: The handle is a dlopen/LoadLibrary pointer with no thread
+    // affinity; it can be transferred between threads. Concurrent use
+    // is prevented by the &mut LuaState discipline.
     #[cfg(feature = "send")]
-    #[allow(unsafe_code)]
+    #[expect(unsafe_code, reason = "DynLib handle transfers with ownership")]
     unsafe impl Send for DynLib {}
 
     impl DynLib {
@@ -908,7 +966,7 @@ pub(crate) mod dynlib {
     mod sys {
         use std::ffi::CString;
 
-        #[allow(unsafe_code)]
+        #[expect(unsafe_code, reason = "POSIX dl* declarations")]
         unsafe extern "C" {
             fn dlopen(filename: *const i8, flags: i32) -> *mut ();
             fn dlsym(handle: *mut (), symbol: *const i8) -> *mut ();
@@ -919,12 +977,15 @@ pub(crate) mod dynlib {
         const RTLD_NOW: i32 = 2;
 
         fn last_error() -> String {
-            #[allow(unsafe_code)]
+            #[expect(unsafe_code, reason = "dlerror returns a loader-owned C string")]
             let msg = unsafe { dlerror() };
             if msg.is_null() {
                 "unknown error".to_string()
             } else {
-                #[allow(unsafe_code)]
+                // SAFETY: msg is non-null (checked above) and, per the
+                // dlerror contract, a NUL-terminated string owned by the
+                // loader.
+                #[expect(unsafe_code, reason = "CStr::from_ptr on a loader-owned string")]
                 let cstr = unsafe { std::ffi::CStr::from_ptr(msg) };
                 cstr.to_string_lossy().into_owned()
             }
@@ -932,7 +993,9 @@ pub(crate) mod dynlib {
 
         pub(super) fn open(path: &str) -> Result<*mut (), String> {
             let cpath = CString::new(path).map_err(|_| format!("invalid path: {path}"))?;
-            #[allow(unsafe_code)]
+            // SAFETY: cpath is a valid NUL-terminated CString; the
+            // handle is null-checked before use.
+            #[expect(unsafe_code, reason = "dlopen on a NUL-terminated path")]
             let handle = unsafe { dlopen(cpath.as_ptr(), RTLD_NOW) };
             if handle.is_null() {
                 Err(last_error())
@@ -948,20 +1011,28 @@ pub(crate) mod dynlib {
         ) -> Result<*mut (), String> {
             let cname = CString::new(name).map_err(|_| format!("invalid symbol name: {name}"))?;
             // Clear any previous error.
-            #[allow(unsafe_code)]
+            #[expect(unsafe_code, reason = "clears the loader's error state")]
             unsafe {
                 dlerror();
             }
-            #[allow(unsafe_code)]
+            // SAFETY: handle is an open library (DynLib owns it) and
+            // cname is a valid NUL-terminated CString.
+            #[expect(
+                unsafe_code,
+                reason = "dlsym on an open handle and NUL-terminated name"
+            )]
             let ptr = unsafe { dlsym(handle, cname.as_ptr()) };
             // dlsym can legitimately return null for a symbol whose value is 0.
             // Check dlerror to distinguish real errors.
-            #[allow(unsafe_code)]
+            #[expect(unsafe_code, reason = "reads the loader's error state")]
             let err = unsafe { dlerror() };
             if err.is_null() {
                 Ok(ptr)
             } else {
-                #[allow(unsafe_code)]
+                // SAFETY: err is non-null (checked above) and, per the
+                // dlerror contract, a NUL-terminated string owned by the
+                // loader.
+                #[expect(unsafe_code, reason = "CStr::from_ptr on a loader-owned string")]
                 let cstr = unsafe { std::ffi::CStr::from_ptr(err) };
                 Err(format!(
                     "symbol '{}' not found in '{}': {}",
@@ -973,7 +1044,9 @@ pub(crate) mod dynlib {
         }
 
         pub(super) fn close(handle: *mut ()) {
-            #[allow(unsafe_code)]
+            // SAFETY: handle is an open library handle from dlopen;
+            // DynLib calls this once, from Drop, then nulls the field.
+            #[expect(unsafe_code, reason = "dlclose on an open handle")]
             unsafe {
                 dlclose(handle);
             }
@@ -986,7 +1059,7 @@ pub(crate) mod dynlib {
     mod sys {
         use std::ffi::CString;
 
-        #[allow(unsafe_code)]
+        #[expect(unsafe_code, reason = "Windows kernel32 library declarations")]
         unsafe extern "stdcall" {
             fn LoadLibraryA(filename: *const i8) -> *mut ();
             fn GetProcAddress(module: *mut (), name: *const i8) -> *mut ();
@@ -996,10 +1069,12 @@ pub(crate) mod dynlib {
 
         pub(super) fn open(path: &str) -> Result<*mut (), String> {
             let cpath = CString::new(path).map_err(|_| format!("invalid path: {path}"))?;
-            #[allow(unsafe_code)]
+            // SAFETY: cpath is a valid NUL-terminated CString; the
+            // handle is null-checked before use.
+            #[expect(unsafe_code, reason = "LoadLibraryA on a NUL-terminated path")]
             let handle = unsafe { LoadLibraryA(cpath.as_ptr()) };
             if handle.is_null() {
-                #[allow(unsafe_code)]
+                #[expect(unsafe_code, reason = "GetLastError returns a thread-local code")]
                 let err = unsafe { GetLastError() };
                 Err(format!("cannot load '{}': system error {}", path, err))
             } else {
@@ -1013,10 +1088,12 @@ pub(crate) mod dynlib {
             lib_path: &str,
         ) -> Result<*mut (), String> {
             let cname = CString::new(name).map_err(|_| format!("invalid symbol name: {name}"))?;
-            #[allow(unsafe_code)]
+            // SAFETY: handle is an open module and cname is a valid
+            // NUL-terminated CString.
+            #[expect(unsafe_code, reason = "GetProcAddress on an open module")]
             let ptr = unsafe { GetProcAddress(handle, cname.as_ptr()) };
             if ptr.is_null() {
-                #[allow(unsafe_code)]
+                #[expect(unsafe_code, reason = "GetLastError returns a thread-local code")]
                 let err = unsafe { GetLastError() };
                 Err(format!(
                     "symbol '{}' not found in '{}': system error {}",
@@ -1028,7 +1105,9 @@ pub(crate) mod dynlib {
         }
 
         pub(super) fn close(handle: *mut ()) {
-            #[allow(unsafe_code)]
+            // SAFETY: handle is an open module handle from LoadLibraryA;
+            // DynLib calls this once, from Drop, then nulls the field.
+            #[expect(unsafe_code, reason = "FreeLibrary on an open handle")]
             unsafe {
                 FreeLibrary(handle);
             }

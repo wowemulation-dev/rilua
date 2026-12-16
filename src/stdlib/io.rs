@@ -57,11 +57,15 @@ struct IoFile {
     is_std_handle: bool,
 }
 
-// IoFile contains a raw pointer which is !Send by default. The FILE*
-// pointer can be safely transferred between threads (only concurrent
-// access is unsafe, which is prevented by &mut Lua).
+// SAFETY: IoFile contains a raw FILE* pointer (!Send by default). The
+// pointer has no thread affinity; ownership transfers with the
+// userdata, and concurrent access is prevented by the &mut LuaState
+// discipline (all operations require &mut self).
 #[cfg(feature = "send")]
-#[allow(unsafe_code)]
+#[expect(
+    unsafe_code,
+    reason = "IoFile owns a FILE* that transfers with userdata ownership"
+)]
 unsafe impl Send for IoFile {}
 
 // ---------------------------------------------------------------------------
@@ -151,7 +155,6 @@ fn topfile(state: &mut LuaState, arg_n: usize) -> LuaResult<GcRef<Userdata>> {
 /// Validates that arg 0 is an open file and returns the raw `FILE*` pointer.
 ///
 /// Matches PUC-Rio's `tofile` in `liolib.c`.
-#[allow(unsafe_code)]
 fn tofile(state: &mut LuaState, arg_n: usize) -> LuaResult<*mut LibcFile> {
     let ud_ref = topfile(state, arg_n)?;
     let ud = state
@@ -191,7 +194,6 @@ fn getiofile(state: &mut LuaState, key: &str) -> LuaResult<GcRef<Userdata>> {
 }
 
 /// Gets the FILE* from the default input or output file handle.
-#[allow(unsafe_code)]
 fn getiofile_ptr(state: &mut LuaState, key: &str) -> LuaResult<*mut LibcFile> {
     let ud_ref = getiofile(state, key)?;
     let ud = state
@@ -236,7 +238,7 @@ fn setiofile(state: &mut LuaState, key: &str, val: Val) -> LuaResult<()> {
 /// Sets the FILE* to null after closing.
 ///
 /// Matches PUC-Rio's `aux_close` in `liolib.c`.
-#[allow(unsafe_code)]
+#[expect(unsafe_code, reason = "fclose on an owned, not-yet-closed FILE*")]
 fn aux_close(state: &mut LuaState, ud_ref: GcRef<Userdata>) -> LuaResult<u32> {
     let ud = state
         .gc
@@ -255,6 +257,9 @@ fn aux_close(state: &mut LuaState, ud_ref: GcRef<Userdata>) -> LuaResult<u32> {
         let ok = c_pclose(fp) == 0;
         pushresult(state, ok, None)
     } else {
+        // SAFETY: fp was non-null (checked above) and the userdata field
+        // is nulled before this call, so the handle is owned here and
+        // fclose runs exactly once.
         let ok = unsafe { fclose(fp) } == 0;
         pushresult(state, ok, None)
     }
@@ -313,7 +318,7 @@ pub fn io_type(state: &mut LuaState) -> LuaResult<u32> {
 ///
 /// Returns file handle on success, or nil + error message on failure.
 /// Matches PUC-Rio's `io_open` in `liolib.c`.
-#[allow(unsafe_code)]
+#[expect(unsafe_code, reason = "fopen on NUL-terminated C strings")]
 pub fn io_open(state: &mut LuaState) -> LuaResult<u32> {
     let filename = check_string(state, "open", 0)?;
     let mode = opt_string(state, "open", 1)?.unwrap_or_else(|| b"r".to_vec());
@@ -327,6 +332,8 @@ pub fn io_open(state: &mut LuaState) -> LuaResult<u32> {
     let mut mode_c = mode;
     mode_c.push(0);
 
+    // SAFETY: fname_c and mode_c are NUL-terminated (built above); the
+    // result is null-checked before the pointer is stored.
     let fp = unsafe { fopen(fname_c.as_ptr(), mode_c.as_ptr()) };
     if fp.is_null() {
         let fname_str = String::from_utf8_lossy(&filename);
@@ -373,7 +380,6 @@ pub fn io_close(state: &mut LuaState) -> LuaResult<u32> {
 ///
 /// Closes the file unless it's a standard handle or already closed.
 /// Matches PUC-Rio's `io_gc` in `liolib.c`.
-#[allow(unsafe_code)]
 pub fn io_gc(state: &mut LuaState) -> LuaResult<u32> {
     let ud_ref = topfile(state, 0)?;
     let ud = state
@@ -427,7 +433,7 @@ pub fn io_tostring(state: &mut LuaState) -> LuaResult<u32> {
 /// to the given FILE* pointer.
 ///
 /// Matches PUC-Rio's `g_write` in `liolib.c`.
-#[allow(unsafe_code)]
+#[expect(unsafe_code, reason = "fwrite into an owned FILE* from a valid slice")]
 fn g_write(state: &mut LuaState, fp: *mut LibcFile, first_arg: usize) -> LuaResult<u32> {
     let n = nargs(state);
     let mut status = true;
@@ -446,6 +452,9 @@ fn g_write(state: &mut LuaState, fp: *mut LibcFile, first_arg: usize) -> LuaResu
                     .get(r)
                     .map_or(&b""[..], crate::vm::string::LuaString::data);
                 let len = data.len();
+                // SAFETY: data is arena-owned string bytes, valid for
+                // len bytes; fp is an owned open handle (null-checked
+                // at extraction).
                 let written = unsafe { fwrite(data.as_ptr(), 1, len, fp) };
                 status = status && (written == len);
             }
@@ -478,7 +487,7 @@ pub fn f_write(state: &mut LuaState) -> LuaResult<u32> {
 // ---------------------------------------------------------------------------
 
 /// `io.flush()` -- Flushes the default output file.
-#[allow(unsafe_code)]
+#[expect(unsafe_code, reason = "fflush on an owned FILE*")]
 pub fn io_flush(state: &mut LuaState) -> LuaResult<u32> {
     let fp = getiofile_ptr(state, IO_OUTPUT_KEY)?;
     let ok = unsafe { fflush(fp) } == 0;
@@ -486,7 +495,7 @@ pub fn io_flush(state: &mut LuaState) -> LuaResult<u32> {
 }
 
 /// `file:flush()` -- Flushes the file handle.
-#[allow(unsafe_code)]
+#[expect(unsafe_code, reason = "fflush on an owned FILE*")]
 pub fn f_flush(state: &mut LuaState) -> LuaResult<u32> {
     let fp = tofile(state, 0)?;
     let ok = unsafe { fflush(fp) } == 0;
@@ -514,11 +523,14 @@ fn read_number(state: &mut LuaState, fp: *mut LibcFile) -> bool {
 ///
 /// Returns `true` if something was read (pushes string), `false` at pure EOF.
 /// Matches PUC-Rio's `read_line` in `liolib.c`.
-#[allow(unsafe_code)]
+#[expect(unsafe_code, reason = "fgets/strlen on a local buffer and owned FILE*")]
 fn read_line(state: &mut LuaState, fp: *mut LibcFile) -> bool {
     let mut result = Vec::new();
     let mut buf = [0u8; 1024];
     loop {
+        // SAFETY: buf is a local 1024-byte array; fgets writes at most
+        // buf.len() bytes and NUL-terminates; fp is an owned open
+        // handle. A null result signals EOF or error (checked below).
         let p = unsafe {
             fgets(
                 buf.as_mut_ptr(),
@@ -538,6 +550,7 @@ fn read_line(state: &mut LuaState, fp: *mut LibcFile) -> bool {
             state.push(Val::Str(s));
             return true;
         }
+        // SAFETY: fgets NUL-terminated buf, so strlen stays within it.
         let len = unsafe { strlen(buf.as_ptr()) };
         if len > 0 && buf[len - 1] == b'\n' {
             // Got end-of-line: add everything except the \n.
@@ -556,12 +569,14 @@ fn read_line(state: &mut LuaState, fp: *mut LibcFile) -> bool {
 /// Returns `true` if all bytes were read (or at least some for partial),
 /// `false` if nothing was read.
 /// Matches PUC-Rio's `read_chars` in `liolib.c`.
-#[allow(unsafe_code)]
+#[expect(unsafe_code, reason = "fread into a local buffer from an owned FILE*")]
 fn read_chars(state: &mut LuaState, fp: *mut LibcFile, mut n: usize) -> bool {
     let mut result = Vec::with_capacity(n.min(8192));
     let mut buf = [0u8; 8192];
     while n > 0 {
         let to_read = n.min(buf.len());
+        // SAFETY: to_read is capped at buf.len(); fread reads at most
+        // to_read bytes; fp is an owned open handle.
         let nr = unsafe { fread(buf.as_mut_ptr(), 1, to_read, fp) };
         result.extend_from_slice(&buf[..nr]);
         n -= nr;
@@ -580,8 +595,11 @@ fn read_chars(state: &mut LuaState, fp: *mut LibcFile, mut n: usize) -> bool {
 ///
 /// Pushes empty string and returns true if NOT at EOF.
 /// Matches PUC-Rio's `test_eof` in `liolib.c`.
-#[allow(unsafe_code)]
+#[expect(unsafe_code, reason = "getc/ungetc peek pattern on an owned FILE*")]
 fn test_eof(state: &mut LuaState, fp: *mut LibcFile) -> bool {
+    // SAFETY: fp is an owned open handle; getc consumes one byte and
+    // ungetc restores it - the standard EOF-peek pattern from
+    // PUC-Rio's test_eof.
     let c = unsafe { getc(fp) };
     unsafe { ungetc(c, fp) };
     let s = state.gc.intern_string(b"");
@@ -592,11 +610,16 @@ fn test_eof(state: &mut LuaState, fp: *mut LibcFile) -> bool {
 /// Generic read function. Reads from file based on format arguments.
 ///
 /// Matches PUC-Rio's `g_read` in `liolib.c`.
-#[allow(unsafe_code)]
+#[expect(
+    unsafe_code,
+    reason = "clearerr/ferror flag operations on an owned FILE*"
+)]
 fn g_read(state: &mut LuaState, fp: *mut LibcFile, first_arg: usize) -> LuaResult<u32> {
     let n_total_args = nargs(state);
     let n_read_args = n_total_args.saturating_sub(first_arg);
 
+    // SAFETY: fp is an owned open handle; clearerr and ferror only
+    // touch its error state.
     unsafe { clearerr(fp) };
 
     if n_read_args == 0 {
@@ -703,7 +726,7 @@ pub fn f_read(state: &mut LuaState) -> LuaResult<u32> {
 /// - File handle arg: set as default, return it.
 ///
 /// Matches PUC-Rio's `g_iofile` in `liolib.c`.
-#[allow(unsafe_code)]
+#[expect(unsafe_code, reason = "fopen on NUL-terminated C strings")]
 fn g_iofile(state: &mut LuaState, key: &str, mode: &str) -> LuaResult<u32> {
     if nargs(state) > 0 && !matches!(arg(state, 0), Val::Nil) {
         let val = arg(state, 0);
@@ -722,6 +745,9 @@ fn g_iofile(state: &mut LuaState, key: &str, mode: &str) -> LuaResult<u32> {
             let mut mode_c = mode.as_bytes().to_vec();
             mode_c.push(0);
 
+            // SAFETY: fname_c and mode_c are NUL-terminated (built
+            // above); the result is null-checked before the pointer is
+            // stored.
             let fp = unsafe { fopen(fname_c.as_ptr(), mode_c.as_ptr()) };
             if fp.is_null() {
                 let fname_str = String::from_utf8_lossy(&filename);
@@ -776,7 +802,7 @@ pub fn io_output(state: &mut LuaState) -> LuaResult<u32> {
 /// whence: "set" (default), "cur", "end". offset default 0.
 /// Returns new position or nil + error message.
 /// Matches PUC-Rio's `f_seek` in `liolib.c`.
-#[allow(unsafe_code)]
+#[expect(unsafe_code, reason = "fseek/ftell on an owned FILE*")]
 pub fn f_seek(state: &mut LuaState) -> LuaResult<u32> {
     let fp = tofile(state, 0)?;
 
@@ -804,6 +830,8 @@ pub fn f_seek(state: &mut LuaState) -> LuaResult<u32> {
         0
     };
 
+    // SAFETY: fp is an owned open handle; fseek/ftell operate on its
+    // position; whence is one of the validated SEEK_* constants.
     let result = unsafe { fseek(fp, offset, whence) };
     if result != 0 {
         return pushresult(state, false, None);
@@ -823,7 +851,10 @@ pub fn f_seek(state: &mut LuaState) -> LuaResult<u32> {
 ///
 /// mode: "no", "full", "line". size defaults to LUAL_BUFFERSIZE.
 /// Matches PUC-Rio's `f_setvbuf` in `liolib.c`.
-#[allow(unsafe_code)]
+#[expect(
+    unsafe_code,
+    reason = "setvbuf with a validated mode on an owned FILE*"
+)]
 pub fn f_setvbuf(state: &mut LuaState) -> LuaResult<u32> {
     let fp = tofile(state, 0)?;
 
@@ -849,6 +880,8 @@ pub fn f_setvbuf(state: &mut LuaState) -> LuaResult<u32> {
         LUAL_BUFFERSIZE
     };
 
+    // SAFETY: fp is an owned open handle; mode is a validated _IO*
+    // constant; the null buffer tells setvbuf to allocate its own.
     let result = unsafe { setvbuf(fp, std::ptr::null_mut(), mode, size) };
     pushresult(state, result == 0, None)
 }
@@ -878,7 +911,7 @@ fn aux_lines(state: &mut LuaState, file_val: Val, toclose: bool) -> u32 {
 /// Reads one line per call. On EOF, optionally closes the file (if
 /// upvalue[1] is true) and returns 0 to stop iteration.
 /// Matches PUC-Rio's `io_readline` in `liolib.c`.
-#[allow(unsafe_code)]
+#[expect(unsafe_code, reason = "ferror check on an owned FILE*")]
 fn io_readline(state: &mut LuaState) -> LuaResult<u32> {
     // Read upvalues from the closure.
     let func_idx = state.call_stack[state.ci].func;
@@ -924,6 +957,8 @@ fn io_readline(state: &mut LuaState) -> LuaResult<u32> {
 
     let success = read_line(state, fp);
 
+    // SAFETY: fp was extracted from the closure's upvalue with a null
+    // check; ferror only reads the error flag.
     if unsafe { ferror(fp) } != 0 {
         let os_err = std::io::Error::last_os_error();
         return Err(runtime_error(os_err.to_string()));
@@ -952,7 +987,7 @@ pub fn f_lines(state: &mut LuaState) -> LuaResult<u32> {
 /// No args: iterate over default input.
 /// String arg: open file for reading, iterate, auto-close on EOF.
 /// Matches PUC-Rio's `io_lines` in `liolib.c`.
-#[allow(unsafe_code)]
+#[expect(unsafe_code, reason = "fopen on NUL-terminated C strings")]
 pub fn io_lines(state: &mut LuaState) -> LuaResult<u32> {
     if nargs(state) == 0 || matches!(arg(state, 0), Val::Nil) {
         // Use default input.
@@ -969,6 +1004,9 @@ pub fn io_lines(state: &mut LuaState) -> LuaResult<u32> {
     fname_c.push(0);
     let mode_c = b"r\0";
 
+    // SAFETY: fname_c is NUL-terminated (built above); mode_c is a
+    // static NUL-terminated literal; the result is null-checked before
+    // the pointer is stored.
     let fp = unsafe { fopen(fname_c.as_ptr(), mode_c.as_ptr()) };
     if fp.is_null() {
         let fname_str = String::from_utf8_lossy(&filename);
@@ -997,9 +1035,11 @@ pub fn io_lines(state: &mut LuaState) -> LuaResult<u32> {
 ///
 /// Returns file handle or nil + error message.
 /// Matches PUC-Rio's `io_tmpfile` in `liolib.c`.
-#[allow(unsafe_code)]
+#[expect(unsafe_code, reason = "tmpfile() opens a temporary file")]
 pub fn io_tmpfile(state: &mut LuaState) -> LuaResult<u32> {
     let (ud_ref, ud_val) = newfile(state)?;
+    // SAFETY: tmpfile() creates and opens a temporary file; the result
+    // is null-checked before the pointer is stored.
     let fp = unsafe { tmpfile() };
     if fp.is_null() {
         return pushresult(state, false, None);
@@ -1026,7 +1066,6 @@ pub fn io_tmpfile(state: &mut LuaState) -> LuaResult<u32> {
 ///
 /// Returns file handle or nil + error message.
 /// Matches PUC-Rio's `io_popen` in `liolib.c`.
-#[allow(unsafe_code)]
 pub fn io_popen(state: &mut LuaState) -> LuaResult<u32> {
     let command = check_string(state, "popen", 0)?;
     let mode = opt_string(state, "popen", 1)?.unwrap_or_else(|| b"r".to_vec());
@@ -1134,7 +1173,6 @@ fn createstdfile(
 /// Opens the I/O library and registers it as the `io` global.
 ///
 /// Matches PUC-Rio's `luaopen_io` in `liolib.c`.
-#[allow(unsafe_code)]
 pub fn open_io_lib(state: &mut LuaState) -> LuaResult<()> {
     // Create FILE* metatable with methods.
     createmeta(state)?;
@@ -1216,7 +1254,7 @@ mod tests {
     }
 
     #[test]
-    #[allow(unsafe_code)]
+    #[expect(unsafe_code, reason = "direct libc tmpfile/fclose test")]
     fn libc_tmpfile_open_close() {
         let fp = unsafe { tmpfile() };
         assert!(!fp.is_null());
@@ -1225,7 +1263,7 @@ mod tests {
     }
 
     #[test]
-    #[allow(unsafe_code)]
+    #[expect(unsafe_code, reason = "direct libc fopen test")]
     fn libc_fopen_nonexistent() {
         let path = b"/tmp/__rilua_nonexistent_file__\0";
         let mode = b"r\0";
@@ -1234,7 +1272,7 @@ mod tests {
     }
 
     #[test]
-    #[allow(unsafe_code)]
+    #[expect(unsafe_code, reason = "direct libc FILE* round-trip test")]
     fn libc_fopen_fwrite_fread_fclose() {
         let path = b"/tmp/__rilua_io_test__\0";
         let wmode = b"w\0";
@@ -1263,7 +1301,8 @@ mod tests {
 
     #[cfg(not(target_os = "windows"))]
     #[test]
-    #[allow(unsafe_code, clippy::expect_used)]
+    #[expect(unsafe_code, reason = "direct libc popen test")]
+    #[allow(clippy::expect_used)]
     fn libc_popen_echo() {
         let cmd = b"echo hello\0";
         let mode = b"r\0";

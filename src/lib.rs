@@ -136,7 +136,10 @@ impl LuaApiMut for Lua {
 // This impl enables embedding rilua in frameworks (e.g., bevy_mod_scripting)
 // that store script contexts behind a Mutex.
 #[cfg(feature = "send")]
-#[allow(unsafe_code)]
+#[expect(
+    unsafe_code,
+    reason = "all LuaState fields are Send under the send feature"
+)]
 unsafe impl Send for Lua {}
 
 impl Lua {

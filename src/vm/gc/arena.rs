@@ -68,14 +68,21 @@ pub struct GcRef<T> {
     _marker: PhantomData<T>,
 }
 
-// Manual trait impls because derive would add bounds on T.
-// GcRef is just two u32 indices -- it does not contain or reference T data
-// directly, so it is safe to Send/Sync regardless of T's bounds.
+// SAFETY (both impls): GcRef is two u32 indices plus PhantomData<T>.
+// It neither contains nor borrows T data, so Send/Sync hold regardless
+// of T's bounds. Manual impls are required because derive would add
+// such bounds.
 #[cfg(feature = "send")]
-#[allow(unsafe_code)]
+#[expect(
+    unsafe_code,
+    reason = "GcRef holds no T data; derive would add a T bound"
+)]
 unsafe impl<T> Send for GcRef<T> {}
 #[cfg(feature = "send")]
-#[allow(unsafe_code)]
+#[expect(
+    unsafe_code,
+    reason = "GcRef holds no T data; derive would add a T bound"
+)]
 unsafe impl<T> Sync for GcRef<T> {}
 
 impl<T> Clone for GcRef<T> {
