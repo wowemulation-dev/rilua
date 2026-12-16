@@ -387,11 +387,7 @@ You validate every feature against the reference implementation.
 Every commit must pass:
 
 ```bash
-cargo fmt -- --check && \
-cargo clippy --all-targets -- -D warnings && \
-cargo nextest run && \
-cargo deny check && \
-cargo doc --no-deps
+./scripts/quality-gate.sh
 ```
 
 This ensures:
@@ -400,7 +396,8 @@ This ensures:
 2. No lint warnings
 3. All tests pass (unit, integration, oracle, property)
 4. Dependency policy holds (no new external crates)
-5. Documentation builds without errors
+5. Documentation builds without warnings (`RUSTDOCFLAGS=-D warnings`)
+6. Lints and rustdoc match the MSRV toolchain (1.98) CI uses
 
 ### Coverage Tracking
 

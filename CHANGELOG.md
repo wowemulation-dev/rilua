@@ -8,6 +8,13 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Changed
+
+- *(meta)* consolidate the quality gate into `scripts/quality-gate.sh`
+  (referenced from AGENTS.md, README.md, testing.md); it adds
+  `RUSTDOCFLAGS=-D warnings` and mandatory rustc 1.98 clippy/rustdoc
+  parity to match CI
+
 ### Fixed
 
 - *(io)* remove leftover unnecessary braces around the `fgets`

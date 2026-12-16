@@ -56,7 +56,7 @@ cargo deny check                # Run all checks (advisories, bans, licenses, so
 cargo doc --no-deps
 
 # Quality gate (run before commits)
-cargo fmt -- --check && cargo clippy --all-targets -- -D warnings && cargo nextest run && cargo deny check && cargo doc --no-deps
+./scripts/quality-gate.sh
 ```
 
 ### Nextest and Flamegraph
@@ -608,7 +608,7 @@ a language standard designation are acceptable.
 No task is considered complete until the full quality gate passes:
 
 ```bash
-cargo fmt -- --check && cargo clippy --all-targets -- -D warnings && cargo nextest run && cargo deny check && cargo doc --no-deps
+./scripts/quality-gate.sh
 ```
 
 For changes that affect runtime performance (VM, GC, compiler, stdlib),
@@ -645,3 +645,5 @@ skill.
 - Rust edition 2024, minimum 1.98 (managed via `.mise.toml`)
 - No `rustfmt.toml` or `clippy.toml` -- uses defaults with lint overrides in `Cargo.toml`
 - CI: GitHub Actions (`.github/workflows/ci.yml`) with nextest, clippy, docs
+- The quality gate runs clippy and rustdoc under the MSRV toolchain
+  (1.98) to match CI; newer local toolchains can miss lints CI rejects
