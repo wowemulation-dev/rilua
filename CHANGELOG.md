@@ -8,6 +8,23 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [0.1.31](https://github.com/wowemulation-dev/rilua/compare/v0.1.30...v0.1.31) - 2026-12-16
+
+### Changed
+
+- make GcRef unconditionally Send and Sync via a fn-pointer marker
+- remove the unused LuaError::ErrorHandler and Io variants
+- split the 963-line execute() dispatch loop into group helpers
+- remove 111 redundant inline cast-suppression attributes
+- deduplicate stdlib error helpers and error literals
+- remove dead code from the audit
+
+### Documentation
+
+- document the native_module example
+- document every unsafe site with SAFETY comments and expect-reason
+- align local quality gate with CI clippy enforcement
+
 ### Added
 
 - *(ci)* dependency policy job running `cargo deny check`
