@@ -318,7 +318,7 @@ cargo run --bin rilua -- script.lua
 cargo nextest run
 
 # Run quality gate
-cargo fmt -- --check && cargo clippy --all-targets -- -D warnings && cargo nextest run && cargo deny check && cargo doc --no-deps
+./scripts/quality-gate.sh
 ```
 
 ## Testing
