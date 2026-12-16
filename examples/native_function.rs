@@ -1,8 +1,4 @@
-//! Mirrors the "Implementing Native Functions" code block in
-//! `docs/src/api.md`.
-//!
-//! Keep this file in sync with the snippet: changes here must be
-//! reflected in the docs and vice versa.
+//! Native Rust function example.
 //!
 //! Usage:
 //!     cargo run --example native_function

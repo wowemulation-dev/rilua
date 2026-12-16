@@ -1,48 +1,31 @@
-# Add directories, files, and symbolic links which should not be stored within
-# the repository here.
-
 # Helper files requiring special attention
 !.gitignore
 !.gitattributes
 
-# Bytecode compiler default output (riluac without -o)
+# Bytecode compiler default output
 luac.out
 
-# Agent-local configuration (AGENTS.md rule 8: never commit)
-/.pig/
+# Agent-local configuration
 /.claude/
 /.serena/
 /.cursor/
 /.aider*
 
-# Added by cargo
+# Cargo
 /target
 
-# PUC-Rio Lua 5.1.1 reference (downloaded via AGENTS.md setup)
+# Reference Lua and official tests
 /lua-5.1.1/
 /lua-5.1.1.tar.gz
 /lua-5.1-tests/
 /lua5.1-tests/
 /lua5.1-tests.tar.gz
-/lua-5.1-tests.tar.gz
 
-# Flamegraph output
+# Profiling output
 /flamegraphs/
 
-# cargo-fuzz artifacts
-/fuzz/target/
-/fuzz/corpus/
-/fuzz/artifacts/
-
-# Benchmark tooling
-/scripts/mlua-runner/target/
+# Benchmark output
 /benchmark-results.csv
-
-# mdbook build output
-/docs/book/
-
-# PGO training artifacts (the merged profile is committed)
-/.pgo/run-*.profraw
 
 # WASM demo build output
 /examples/wasm-demo/pkg/

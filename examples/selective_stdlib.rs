@@ -1,8 +1,6 @@
-//! Mirrors the "Loading" code block in `docs/src/stdlib.md`.
+//! Load only some standard libraries.
 //!
-//! Shows how to load only a subset of the standard libraries, useful for
-//! sandboxing untrusted scripts by excluding `io`, `os`, `debug`, and
-//! `package`.
+//! To limit scripts, leave out `io`, `os`, `debug`, and `package`.
 //!
 //! Usage:
 //!     cargo run --example selective_stdlib

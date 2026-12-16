@@ -1,17 +1,8 @@
 #!/bin/bash
-# Quality gate for rilua.
+# Run the same checks as CI.
 #
-# Runs every check CI gates on. The MSRV (1.98) parity steps are
-# mandatory: CI lints and documents with rustc 1.98, and newer local
-# toolchains can miss lints 1.98 rejects (unused_braces case,
-# 2026-12-16). The rustdoc step mirrors the CI Documentation job,
-# which builds with RUSTDOCFLAGS=-D warnings.
-#
-# Requirements:
-#   rustup toolchain install 1.98 --component clippy
-#
-# Usage: ./scripts/quality-gate.sh
-# Exit code 0 if everything passes, 1 on the first failure.
+# Requirements: rustup toolchain 1.98 with clippy, cargo-nextest, and
+# cargo-deny. Run "mise install" to install them.
 
 set -euo pipefail
 
@@ -20,6 +11,18 @@ MSRV="1.98"
 if ! rustup run "$MSRV" cargo --version >/dev/null 2>&1; then
     echo "Error: rustup toolchain $MSRV not found." >&2
     echo "Install it with: rustup toolchain install $MSRV --component clippy" >&2
+    exit 1
+fi
+
+if ! command -v cargo-nextest >/dev/null 2>&1; then
+    echo "Error: cargo-nextest not found." >&2
+    echo "Install it with: mise install" >&2
+    exit 1
+fi
+
+if ! command -v cargo-deny >/dev/null 2>&1; then
+    echo "Error: cargo-deny not found." >&2
+    echo "Install it with: mise install" >&2
     exit 1
 fi
 

@@ -1,38 +1,47 @@
-# Documentation
+# rilua
 
-Design and reference documentation for rilua, a Lua 5.1.1 interpreter
-in Rust.
+A Lua 5.1.1 interpreter written in Rust. It has no runtime dependencies
+and targets the Lua 5.1.1 behavior of the World of Warcraft client and
+PUC-Rio Lua 5.1.1.
 
-## Foundation
+[Try rilua in your browser](https://wowemulation-dev.github.io/rilua/).
 
-1. [architecture.md](architecture.md) -- Design principles, module
-   structure, key decisions
-2. [use-cases.md](use-cases.md) -- WoW ecosystem and general embedding
-   use cases
-3. [references.md](references.md) -- Implementations that we studied,
-   and lessons from each
+## Quick start
 
-## API
+```bash
+cargo install rilua
+rilua -e 'print("hello")'
+rilua script.lua
+rilua
+```
 
-1. [api.md](api.md) -- Public API: Lua struct, IntoLua/FromLua, handle
-   types, embedding examples
-2. [future-api.md](future-api.md) -- Planned API enhancements:
-   closure-based functions, UserData trait, container conversions
+The same command installs both `rilua` and `riluac`.
 
-## Implementation
+## Embed in Rust
 
-1. [features.md](features.md) -- Feature coverage and compatibility
-   notes
-2. [stdlib.md](stdlib.md) -- All 9 standard libraries, function lists,
-   implementation notes
-3. [wasm.md](wasm.md) -- WebAssembly target: library availability,
-   platform stubs, building for the browser
+```toml
+[dependencies]
+rilua = "0.1"
+```
 
-## Quality
+```rust
+use rilua::{Lua, LuaApiMut};
 
-1. [testing.md](testing.md) -- Unit tests, integration tests, PUC-Rio
-   suite, behavioral equivalence
-2. [performance.md](performance.md) -- Profiling, benchmarks, regression
-   gate, optimization history
-3. [comparison.md](comparison.md) -- Comparison with PUC-Rio, mlua, Luau,
-   and lua-rs
+fn main() -> rilua::LuaResult<()> {
+    let mut lua = Lua::new()?;
+    lua.exec(r#"print("hello from Lua")"#)?;
+    Ok(())
+}
+```
+
+## Guides
+
+- [Architecture](architecture.md)
+- [Rust API](api.md)
+- [Testing](testing.md)
+- [Performance](performance.md)
+- [WebAssembly](wasm.md)
+
+The language and standard library follow the
+[Lua 5.1 Reference Manual](https://lua.org/manual/5.1/). The PUC-Rio
+Lua 5.1.1 source is the authority for edge cases and error messages.
