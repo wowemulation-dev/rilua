@@ -47,6 +47,10 @@ and this project adheres to
 - *(meta)* ignore agent-local configuration directories (`.pig/`,
   `.claude/`, `.serena/`, `.cursor/`, `.aider*`) in the repository
   `.gitignore`, per AGENTS.md rule 8
+- *(gc)* make `GcRef<T>` unconditionally `Send`, `Sync`, `UnwindSafe`,
+  and `RefUnwindSafe` for any `T`: the marker is now
+  `PhantomData<fn() -> T>`, and the two feature-gated `unsafe impl`s
+  are gone. Verified `.text` byte-identical before and after
 
 ### Removed
 

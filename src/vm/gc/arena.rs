@@ -62,28 +62,17 @@ fn byte_to_color(b: u8) -> Option<Color> {
 ///
 /// Two `GcRef` values are equal if and only if they have the same index
 /// and generation, meaning they refer to the same allocation.
+///
+/// The marker is `fn() -> T`: a function pointer type that holds no `T`
+/// data and is covariant in `T`. This makes `GcRef<T>` unconditionally
+/// `Send`, `Sync`, `UnwindSafe`, and `RefUnwindSafe` for any `T`, without
+/// manual `unsafe impl`s (which derive would make redundant and
+/// feature-gated).
 pub struct GcRef<T> {
     index: u32,
     generation: u32,
-    _marker: PhantomData<T>,
+    _marker: PhantomData<fn() -> T>,
 }
-
-// SAFETY (both impls): GcRef is two u32 indices plus PhantomData<T>.
-// It neither contains nor borrows T data, so Send/Sync hold regardless
-// of T's bounds. Manual impls are required because derive would add
-// such bounds.
-#[cfg(feature = "send")]
-#[expect(
-    unsafe_code,
-    reason = "GcRef holds no T data; derive would add a T bound"
-)]
-unsafe impl<T> Send for GcRef<T> {}
-#[cfg(feature = "send")]
-#[expect(
-    unsafe_code,
-    reason = "GcRef holds no T data; derive would add a T bound"
-)]
-unsafe impl<T> Sync for GcRef<T> {}
 
 impl<T> Clone for GcRef<T> {
     fn clone(&self) -> Self {
@@ -530,6 +519,17 @@ impl<'a, T> Iterator for ArenaIter<'a, T> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// GcRef auto traits are unconditional: the `fn() -> T` marker holds
+    /// no T data, so Send/Sync/UnwindSafe/RefUnwindSafe hold even for
+    /// types that are !Send (!Sync). With the old `PhantomData<T>`
+    /// marker the Send/Sync bounds would fail to compile.
+    #[test]
+    fn gc_ref_auto_traits_unconditional() {
+        fn assert_auto<T: Send + Sync + std::panic::UnwindSafe + std::panic::RefUnwindSafe>() {}
+        assert_auto::<GcRef<std::rc::Rc<()>>>();
+        assert_auto::<GcRef<*const ()>>();
+    }
 
     #[test]
     fn alloc_and_get() {

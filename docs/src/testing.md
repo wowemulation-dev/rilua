@@ -7,8 +7,8 @@ oracle comparison for behavioral equivalence, integration tests
 for language semantics, PUC-Rio official test suite as the
 compatibility target.**
 
-Current: 1343 tests (626 unit, 435 integration, 277 oracle, 5 proptest).
-With the `dynmod` feature: 1351 tests (628 unit, 435 integration,
+Current: 1344 tests (627 unit, 435 integration, 277 oracle, 5 proptest).
+With the `dynmod` feature: 1352 tests (629 unit, 435 integration,
 277 oracle, 5 proptest, 6 dynmod). All five layers are active.
 
 ## Test Layers
