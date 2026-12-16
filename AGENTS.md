@@ -82,7 +82,7 @@ Note: Flamegraph requires Linux and perf (install via
 ### Zero-Dependency Policy
 
 No production dependencies. Dev-dependencies require justification
-(currently `criterion`, `flamegraph`, and `proptest`). `cargo-deny`
+(currently `criterion` and `proptest`). `cargo-deny`
 enforces this via `deny.toml` (banned crates, license allowlist,
 single-version policy). `exclude-dev = true` means dev-dependencies are
 not scanned. See `deny.toml` for details.

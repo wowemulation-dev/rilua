@@ -145,24 +145,6 @@ pub(crate) fn str_to_number(data: &[u8]) -> Option<f64> {
     }
 }
 
-/// Coerces a value to a string for concatenation.
-///
-/// Numbers are formatted using Lua's %.14g rules. Strings pass through.
-/// Returns `None` for other types.
-#[allow(dead_code)] // Used in Phase 4b (tostring metamethod support)
-fn coerce_to_string(val: Val, gc: &mut Gc) -> Option<Val> {
-    match val {
-        Val::Str(_) => Some(val),
-        Val::Num(_) => {
-            // Format the number as a string.
-            let formatted = format!("{val}");
-            let r = gc.intern_string(formatted.as_bytes());
-            Some(Val::Str(r))
-        }
-        _ => None,
-    }
-}
-
 // ---------------------------------------------------------------------------
 // Helper: runtime error construction
 // ---------------------------------------------------------------------------
@@ -2100,17 +2082,6 @@ pub fn execute(state: &mut LuaState) -> LuaResult<()> {
 // ---------------------------------------------------------------------------
 // Table access helpers (raw, no metamethods)
 // ---------------------------------------------------------------------------
-
-/// Raw table get.
-#[allow(dead_code)] // Used by rawget stdlib function (Phase 4c)
-fn table_get(state: &LuaState, table_ref: GcRef<Table>, key: Val) -> LuaResult<Val> {
-    let table = state
-        .gc
-        .tables
-        .get(table_ref)
-        .ok_or_else(|| runtime_error_simple("invalid table reference"))?;
-    Ok(table.get(key, &state.gc.string_arena))
-}
 
 /// Raw table set with write barrier and memory tracking.
 fn table_set(state: &mut LuaState, table_ref: GcRef<Table>, key: Val, value: Val) -> LuaResult<()> {

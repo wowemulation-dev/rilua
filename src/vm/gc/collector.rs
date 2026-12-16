@@ -1215,11 +1215,6 @@ impl Gc {
         strings + tables + closures + upvalues + userdata + threads
     }
 
-    /// Returns whether the GC threshold has been exceeded.
-    pub fn should_collect(&self) -> bool {
-        !self.gc_state.gc_running && self.gc_state.total_bytes >= self.gc_state.gc_threshold
-    }
-
     /// Updates the threshold after a collection cycle completes.
     ///
     /// Sets threshold based on the estimate of reachable memory and the

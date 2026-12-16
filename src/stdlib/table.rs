@@ -36,15 +36,6 @@ fn bad_argument(name: &str, n: usize, msg: &str) -> LuaError {
     })
 }
 
-#[allow(dead_code)]
-fn check_args(name: &str, state: &LuaState, min: usize) -> LuaResult<()> {
-    if nargs(state) < min {
-        Err(bad_argument(name, min, "value expected"))
-    } else {
-        Ok(())
-    }
-}
-
 fn simple_error(msg: String) -> LuaError {
     LuaError::Runtime(RuntimeError {
         message: msg,

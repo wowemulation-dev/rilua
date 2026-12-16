@@ -271,14 +271,6 @@ impl Closure {
         }
     }
 
-    /// Returns a mutable reference to the inner Lua closure, if applicable.
-    pub fn as_lua_mut(&mut self) -> Option<&mut LuaClosure> {
-        match self {
-            Self::Lua(cl) => Some(cl),
-            Self::Rust(_) => None,
-        }
-    }
-
     /// Returns a reference to the inner Rust closure, if applicable.
     #[must_use]
     pub fn as_rust(&self) -> Option<&RustClosure> {

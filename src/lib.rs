@@ -354,45 +354,6 @@ impl Lua {
         self.load_bytes(&source, &name)
     }
 
-    /// Returns the next key-value pair after `key` in the table.
-    ///
-    /// Pass `Val::Nil` to start iteration. Returns `None` when the
-    /// table is exhausted. This mirrors PUC-Rio's `lua_next`.
-    pub fn table_next(&self, table: &Table, key: Val) -> LuaResult<Option<(Val, Val)>> {
-        let t = self.state.gc.tables.get(table.0).ok_or_else(|| {
-            LuaError::Runtime(RuntimeError {
-                message: "table has been collected".into(),
-                level: 0,
-                traceback: vec![],
-            })
-        })?;
-        t.next(key, &self.state.gc.string_arena)
-    }
-
-    /// Returns the byte content of a `Val::Str`.
-    ///
-    /// Returns `None` if the value is not a string or the string has
-    /// been collected.
-    pub fn val_as_bytes(&self, val: Val) -> Option<&[u8]> {
-        if let Val::Str(str_ref) = val {
-            self.state
-                .gc
-                .string_arena
-                .get(str_ref)
-                .map(vm::string::LuaString::data)
-        } else {
-            None
-        }
-    }
-
-    /// Borrows a typed value from a userdata handle.
-    ///
-    /// Returns `None` if the stored type is not `T` or the userdata has
-    /// been collected.
-    pub fn borrow_userdata<T: std::any::Any>(&self, ud: &AnyUserData) -> Option<&T> {
-        ud.borrow::<T>(&self.state)
-    }
-
     // -----------------------------------------------------------------------
     // Private helpers
     // -----------------------------------------------------------------------
@@ -423,35 +384,6 @@ impl Lua {
         }
 
         Ok(())
-    }
-
-    /// Reads a value from the global table by name.
-    ///
-    /// Uses `intern_string` (idempotent) to get the key reference, then
-    /// does a direct table lookup.
-    #[allow(dead_code)]
-    fn get_global_val(&mut self, name: &str) -> Val {
-        let key_ref = self.state.gc.intern_string(name.as_bytes());
-        let Some(global_table) = self.state.gc.tables.get(self.state.global) else {
-            return Val::Nil;
-        };
-        global_table.get_str(key_ref, &self.state.gc.string_arena)
-    }
-
-    /// Sets a value in the global table by name.
-    #[allow(dead_code)]
-    fn set_global_val(&mut self, name: &str, val: Val) -> LuaResult<()> {
-        let key_ref = self.state.gc.intern_string(name.as_bytes());
-        let key = Val::Str(key_ref);
-        let global = self.state.global;
-        let table = self.state.gc.tables.get_mut(global).ok_or_else(|| {
-            LuaError::Runtime(RuntimeError {
-                message: "global table not found".into(),
-                level: 0,
-                traceback: vec![],
-            })
-        })?;
-        table.raw_set(key, val, &self.state.gc.string_arena)
     }
 }
 

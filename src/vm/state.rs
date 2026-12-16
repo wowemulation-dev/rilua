@@ -218,15 +218,6 @@ impl Gc {
             self.gc_state.gc_threshold = limit;
         }
     }
-
-    /// Returns `Err(LuaError::Memory)` if `total_bytes` exceeds `alloc_limit`.
-    pub fn check_alloc_limit(&self) -> crate::LuaResult<()> {
-        if self.gc_state.total_bytes > self.gc_state.alloc_limit {
-            Err(crate::LuaError::Memory)
-        } else {
-            Ok(())
-        }
-    }
 }
 
 impl Default for Gc {

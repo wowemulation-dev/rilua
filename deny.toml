@@ -1,6 +1,6 @@
 # Cargo-deny configuration for rilua
 # Tailored for a project with zero external dependencies
-# (dev-only: criterion, flamegraph, proptest)
+# (dev-only: criterion, proptest)
 # Policy: prevent any new external dependencies from being introduced
 
 [graph]
@@ -12,7 +12,7 @@ targets = [
     "aarch64-apple-darwin",
     "x86_64-pc-windows-msvc",
 ]
-# Exclude dev-dependencies from checks (criterion, flamegraph, proptest)
+# Exclude dev-dependencies from checks (criterion, proptest)
 exclude-dev = true
 
 [output]
@@ -36,10 +36,9 @@ wildcards = "deny"
 # Highlight both lowest and simplest paths for duplicates
 highlight = "all"
 
-# Allow workspace crates and existing dev-dependency
+# Allow workspace crates
 allow = [
     "rilua",
-    "flamegraph",
 ]
 
 # Deny any external dependencies from being added

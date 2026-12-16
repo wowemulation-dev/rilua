@@ -247,20 +247,6 @@ impl Table {
         &self.array
     }
 
-    /// Collects all occupied key-value pairs from the hash part.
-    ///
-    /// Used by the GC collector to mark hash entries. Returns only non-nil
-    /// key entries (skips free nodes).
-    pub fn hash_entries(&self) -> Vec<(Val, Val)> {
-        let mut entries = Vec::new();
-        for node in &self.nodes {
-            if !node.key.is_nil() {
-                entries.push((node.key, node.value));
-            }
-        }
-        entries
-    }
-
     /// Returns the `last_free` index (offset from start of nodes array).
     ///
     /// Used by the test library's `T.querytab` to match PUC-Rio's
@@ -385,13 +371,6 @@ impl Table {
         if event <= 4 {
             self.flags |= 1u8 << event;
         }
-    }
-
-    /// Invalidates the metamethod cache. Called when a `__`-prefixed key
-    /// is rawset into the table.
-    #[inline]
-    pub fn invalidate_tm_cache(&mut self) {
-        self.flags = 0;
     }
 
     // -----------------------------------------------------------------------

@@ -31,7 +31,6 @@ use crate::vm::value::Val;
 /// Maps directly to PUC-Rio's `expkind` enum. The expression kind determines
 /// how `info` and `aux` are interpreted.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[allow(dead_code)] // Variants used in chunk 2i (full code generation)
 pub(crate) enum ExprKind {
     /// No value (void expression).
     Void,
@@ -155,7 +154,6 @@ pub(crate) struct UpvalDesc {
 /// Tracks a lexical block scope during compilation.
 ///
 /// Maps to PUC-Rio's `BlockCnt`.
-#[allow(dead_code)] // Fields used in chunk 2i (full code generation)
 struct BlockContext {
     /// Number of active locals when this block was entered.
     num_active_vars: u8,
@@ -187,7 +185,6 @@ enum ConstantKey {
 ///
 /// Maps to PUC-Rio's `FuncState`. One `FuncState` exists per function
 /// being compiled; they form a stack via the `Compiler` struct.
-#[allow(dead_code)] // Fields used in chunk 2i (full code generation)
 pub(crate) struct FuncState {
     /// The prototype being built.
     pub proto: Proto,
@@ -251,7 +248,6 @@ pub struct Compiler {
     pub(crate) current_line: u32,
 }
 
-#[allow(dead_code)] // Methods used in chunk 2i (full code generation)
 impl Compiler {
     /// Creates a new compiler for the given source.
     fn new(source_name: &str) -> Self {
@@ -352,7 +348,6 @@ impl Compiler {
     }
 
     /// Emits an iAsBx instruction. Returns the pc.
-    #[allow(dead_code)]
     pub(crate) fn emit_asbx(&mut self, op: OpCode, a: u32, sbx: i32, line: u32) -> usize {
         self.emit(Instruction::a_sbx(op, a, sbx), line)
     }

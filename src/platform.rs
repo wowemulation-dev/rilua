@@ -54,8 +54,6 @@ unsafe extern "C" {
     pub(crate) fn ftell(stream: *mut LibcFile) -> i64;
     pub(crate) fn ferror(stream: *mut LibcFile) -> i32;
     pub(crate) fn clearerr(stream: *mut LibcFile);
-    #[allow(dead_code)]
-    pub(crate) fn feof(stream: *mut LibcFile) -> i32;
     pub(crate) fn getc(stream: *mut LibcFile) -> i32;
     pub(crate) fn ungetc(c: i32, stream: *mut LibcFile) -> i32;
     pub(crate) fn setvbuf(stream: *mut LibcFile, buf: *mut u8, mode: i32, size: usize) -> i32;
@@ -159,11 +157,6 @@ pub(crate) mod wasm_stubs {
     }
 
     pub(crate) unsafe fn clearerr(_stream: *mut LibcFile) {}
-
-    #[allow(dead_code)]
-    pub(crate) unsafe fn feof(_stream: *mut LibcFile) -> i32 {
-        1
-    }
 
     pub(crate) unsafe fn getc(_stream: *mut LibcFile) -> i32 {
         -1 // EOF
