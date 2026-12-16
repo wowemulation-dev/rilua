@@ -53,6 +53,9 @@ and this project adheres to
 - *(examples)* delete `examples/test_native_module.lua`: nothing
   referenced it, and the `require_native_module_via_cpath` test in
   `tests/dynmod.rs` already covers the same require-and-call path
+- *(api)* remove the unused `LuaError::ErrorHandler` and `Io` variants
+  with their `Display`, `source()`, and `From<std::io::Error>`
+  implementations; no code path constructs them
 
 ### Documentation
 

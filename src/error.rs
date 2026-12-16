@@ -32,18 +32,6 @@ pub enum LuaError {
     /// PUC-Rio pushes `"not enough memory"` as the error message.
     Memory,
 
-    /// Error in error handler (`LUA_ERRERR`).
-    ///
-    /// Occurs when an error is raised while running the `xpcall`
-    /// error handler, or when a C stack overflow persists during
-    /// error recovery.
-    ErrorHandler,
-
-    /// I/O error from file operations.
-    ///
-    /// Wraps `std::io::Error` for file loading and the I/O library.
-    Io(std::io::Error),
-
     /// Coroutine yield signal (`LUA_YIELD`).
     ///
     /// Not a real error -- used to propagate yield through the Rust call
@@ -136,8 +124,6 @@ impl fmt::Display for LuaError {
             Self::Syntax(e) => write!(f, "{e}"),
             Self::Runtime(e) => write!(f, "{e}"),
             Self::Memory => write!(f, "not enough memory"),
-            Self::ErrorHandler => write!(f, "error in error handling"),
-            Self::Io(e) => write!(f, "{e}"),
             Self::Yield(_) => write!(f, "cannot yield"),
         }
     }
@@ -239,19 +225,8 @@ impl fmt::Display for TraceEntry {
 impl std::error::Error for LuaError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
-            Self::Io(e) => Some(e),
-            Self::Syntax(_)
-            | Self::Runtime(_)
-            | Self::Memory
-            | Self::ErrorHandler
-            | Self::Yield(_) => None,
+            Self::Syntax(_) | Self::Runtime(_) | Self::Memory | Self::Yield(_) => None,
         }
-    }
-}
-
-impl From<std::io::Error> for LuaError {
-    fn from(err: std::io::Error) -> Self {
-        Self::Io(err)
     }
 }
 
@@ -281,12 +256,6 @@ mod tests {
     fn memory_error_display() {
         let err = LuaError::Memory;
         assert_eq!(err.to_string(), "not enough memory");
-    }
-
-    #[test]
-    fn error_handler_display() {
-        let err = LuaError::ErrorHandler;
-        assert_eq!(err.to_string(), "error in error handling");
     }
 
     #[test]
@@ -350,14 +319,6 @@ mod tests {
             name: None,
         };
         assert_eq!(entry.to_string(), "@test.lua:10");
-    }
-
-    #[test]
-    fn io_error_conversion() {
-        let io_err = std::io::Error::new(std::io::ErrorKind::NotFound, "file not found");
-        let err: LuaError = io_err.into();
-        assert!(matches!(err, LuaError::Io(_)));
-        assert_eq!(err.to_string(), "file not found");
     }
 
     #[test]
