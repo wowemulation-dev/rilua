@@ -235,7 +235,6 @@ pub fn lua_tonumber(state: &mut LuaState) -> LuaResult<u32> {
             .get(r)
             .map_or_default(|ls| String::from_utf8_lossy(ls.data()).to_string());
         let trimmed = s.trim();
-        #[allow(clippy::cast_precision_loss)]
         if let Ok(n) = u64::from_str_radix(trimmed, base as u32) {
             state.push(Val::Num(n as f64));
         } else {
@@ -296,11 +295,7 @@ pub fn lua_error(state: &mut LuaState) -> LuaResult<u32> {
     let level_arg = arg(state, 1);
 
     let level: u32 = match level_arg {
-        Val::Num(n) => {
-            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-            let l = n as u32;
-            l
-        }
+        Val::Num(n) => n as u32,
         _ => 1, // default level
     };
 
@@ -697,7 +692,6 @@ pub fn lua_select(state: &mut LuaState) -> LuaResult<u32> {
         && let Some(s) = state.gc.string_arena.get(r)
         && s.data() == b"#"
     {
-        #[allow(clippy::cast_precision_loss)]
         let count = (n - 1) as f64;
         state.push(Val::Num(count));
         return Ok(1);
@@ -709,7 +703,6 @@ pub fn lua_select(state: &mut LuaState) -> LuaResult<u32> {
     let Val::Num(idx_f) = idx_val else {
         return Err(bad_argument("select", 1, "number or string expected"));
     };
-    #[allow(clippy::cast_possible_truncation)]
     let mut idx = idx_f as i64;
     let n_i64 = n as i64;
 
@@ -724,7 +717,6 @@ pub fn lua_select(state: &mut LuaState) -> LuaResult<u32> {
 
     // Return all arguments from idx onward.
     // PUC-Rio: return n - i.
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     let result_count = (n_i64 - idx) as u32;
     Ok(result_count)
 }
@@ -749,7 +741,6 @@ pub fn lua_unpack(state: &mut LuaState) -> LuaResult<u32> {
         return Err(bad_argument("unpack", 1, "table expected"));
     };
 
-    #[allow(clippy::cast_possible_truncation)]
     let i = match i_val {
         Val::Num(n) => n as i64,
         Val::Nil => 1,
@@ -758,7 +749,6 @@ pub fn lua_unpack(state: &mut LuaState) -> LuaResult<u32> {
         }
     };
 
-    #[allow(clippy::cast_possible_truncation)]
     let j = match j_val {
         Val::Nil => {
             // Default: #list (table length).
@@ -780,12 +770,10 @@ pub fn lua_unpack(state: &mut LuaState) -> LuaResult<u32> {
         return Ok(0);
     }
 
-    #[allow(clippy::cast_sign_loss)]
     let n_usize = n as usize;
     state.ensure_stack(state.top + n_usize);
 
     for k in i..=j {
-        #[allow(clippy::cast_precision_loss)]
         let key = Val::Num(k as f64);
         let val = state
             .gc
@@ -878,7 +866,6 @@ fn ipairs_aux(state: &mut LuaState) -> LuaResult<u32> {
     };
 
     let next_idx = idx_f + 1.0;
-    #[allow(clippy::cast_precision_loss)]
     let key = Val::Num(next_idx);
     let val = state
         .gc
@@ -1472,7 +1459,6 @@ pub fn lua_getfenv(state: &mut LuaState) -> LuaResult<u32> {
     let func_val = match val {
         Val::Nil => get_func_at_level(state, 1)?,
         Val::Num(n) => {
-            #[allow(clippy::cast_possible_truncation)]
             let level = n as i64;
             if level == 0 {
                 // Level 0: return the thread's global environment.
@@ -1518,7 +1504,6 @@ pub fn lua_setfenv(state: &mut LuaState) -> LuaResult<u32> {
 
     match f_val {
         Val::Num(n) => {
-            #[allow(clippy::cast_possible_truncation)]
             let level = n as i64;
             if level == 0 {
                 // Change thread's global environment.
@@ -1652,7 +1637,6 @@ pub fn lua_newproxy(state: &mut LuaState) -> LuaResult<u32> {
 pub fn lua_gcinfo(state: &mut LuaState) -> LuaResult<u32> {
     let bytes = state.gc.estimate_memory();
     let kb = bytes as f64 / 1024.0;
-    #[allow(clippy::cast_possible_truncation)]
     state.push(Val::Num(f64::from(kb.floor() as i32)));
     Ok(1)
 }

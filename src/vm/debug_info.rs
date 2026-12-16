@@ -20,7 +20,6 @@ use super::value::Val;
 /// variable whose range `[startpc, endpc)` contains `pc`.
 pub fn get_local_name(proto: &Proto, local_number: usize, pc: usize) -> Option<&str> {
     let mut remaining = local_number;
-    #[allow(clippy::cast_possible_truncation)]
     let pc_u32 = pc as u32;
     for var in &proto.local_vars {
         if var.start_pc > pc_u32 {
@@ -90,9 +89,7 @@ pub fn symbexec(proto: &Proto, lastpc: usize, reg: u32) -> u32 {
                 // Follow forward jumps that don't skip past lastpc.
                 // PUC-Rio: `if (reg != NO_REG && pc < dest && dest <= lastpc)`
                 let sbx = instr.sbx();
-                #[allow(clippy::cast_possible_wrap)]
                 let dest = pc as i64 + 1 + i64::from(sbx);
-                #[allow(clippy::cast_sign_loss)]
                 if reg != NO_REG && dest > pc as i64 && (dest as usize) <= lastpc {
                     pc = dest as usize;
                     continue; // Skip the normal pc increment

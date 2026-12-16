@@ -25,7 +25,6 @@ fn posrelat(pos: i64, len: usize) -> i64 {
 /// `string.len(s)` -- Returns the length of a string.
 pub fn str_len(state: &mut LuaState) -> LuaResult<u32> {
     let s = state.check_string(1)?;
-    #[allow(clippy::cast_precision_loss)]
     let len = s.len() as f64;
     state.push_number(len);
     Ok(1)
@@ -71,12 +70,10 @@ pub fn str_char(state: &mut LuaState) -> LuaResult<u32> {
 
     for i in 1..=n {
         let c = state.check_number(i)?;
-        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
         let byte = c as u32;
         if byte > 255 {
             return Err(state.arg_error(i, "invalid value"));
         }
-        #[allow(clippy::cast_possible_truncation)]
         buf.push(byte as u8);
     }
 
@@ -95,7 +92,6 @@ pub fn str_sub(state: &mut LuaState) -> LuaResult<u32> {
     let len = s.len();
 
     let start = posrelat(state.check_integer(2)?, len);
-    #[allow(clippy::cast_possible_truncation)]
     let end = state.opt_integer(3, len as i64).map(|j| posrelat(j, len))?;
 
     let start = start.max(1) as usize;
@@ -268,7 +264,6 @@ pub fn str_format(state: &mut LuaState) -> LuaResult<u32> {
                 let val = arg(state, arg_idx);
                 arg_idx += 1;
                 let n = coerce_to_number_err(state, val, "string.format", arg_idx)?;
-                #[allow(clippy::cast_possible_truncation)]
                 let int_val = n as i64;
                 let formatted = format_with_spec(spec, &FormatArg::Int(int_val));
                 result.extend_from_slice(formatted.as_bytes());
@@ -277,7 +272,6 @@ pub fn str_format(state: &mut LuaState) -> LuaResult<u32> {
                 let val = arg(state, arg_idx);
                 arg_idx += 1;
                 let n = coerce_to_number_err(state, val, "string.format", arg_idx)?;
-                #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
                 let uint_val = n as u64;
                 let formatted = format_with_spec(spec, &FormatArg::Uint(uint_val));
                 result.extend_from_slice(formatted.as_bytes());
@@ -286,7 +280,6 @@ pub fn str_format(state: &mut LuaState) -> LuaResult<u32> {
                 let val = arg(state, arg_idx);
                 arg_idx += 1;
                 let n = coerce_to_number_err(state, val, "string.format", arg_idx)?;
-                #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
                 let uint_val = n as u64;
                 let formatted = format_with_spec(spec, &FormatArg::Oct(uint_val));
                 result.extend_from_slice(formatted.as_bytes());
@@ -295,7 +288,6 @@ pub fn str_format(state: &mut LuaState) -> LuaResult<u32> {
                 let val = arg(state, arg_idx);
                 arg_idx += 1;
                 let n = coerce_to_number_err(state, val, "string.format", arg_idx)?;
-                #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
                 let uint_val = n as u64;
                 let formatted = if spec_char == b'x' {
                     format_with_spec(spec, &FormatArg::Hex(uint_val))
@@ -315,7 +307,6 @@ pub fn str_format(state: &mut LuaState) -> LuaResult<u32> {
                 let val = arg(state, arg_idx);
                 arg_idx += 1;
                 let n = coerce_to_number_err(state, val, "string.format", arg_idx)?;
-                #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
                 let ch = (n as u32 & 0xFF) as u8;
                 result.push(ch);
             }
@@ -723,7 +714,6 @@ fn format_g(n: f64, prec: usize, upper: bool) -> String {
         // Use %f format with adjusted precision, then strip trailing zeros.
         // prec = total significant digits, exp+1 = digits before decimal point.
         // When exp is negative, we need MORE fractional digits, not fewer.
-        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
         let f_prec = (prec as i32 - (exp + 1)).max(0) as usize;
         let formatted = format!("{n:.f_prec$}");
         strip_trailing_zeros_fixed(&formatted)
@@ -1404,7 +1394,6 @@ pub fn str_find(state: &mut LuaState) -> LuaResult<u32> {
         if let Some(pos) = find_plain(&s[init..], &pat) {
             let start = init + pos + 1; // 1-based.
             let end = start + pat.len() - 1;
-            #[allow(clippy::cast_precision_loss)]
             {
                 state.push(Val::Num(start as f64));
                 state.push(Val::Num(end as f64));
@@ -1425,7 +1414,6 @@ pub fn str_find(state: &mut LuaState) -> LuaResult<u32> {
         loop {
             ms.reset();
             if let Some(end_pos) = ms.match_(pos, 0)? {
-                #[allow(clippy::cast_precision_loss)]
                 {
                     state.push(Val::Num((pos + 1) as f64));
                     state.push(Val::Num(end_pos as f64));
@@ -1463,7 +1451,6 @@ fn push_captures(state: &mut LuaState, ms: &MatchState<'_>, src: &[u8]) -> LuaRe
     for cap in &ms.captures {
         match cap.len {
             CaptureLen::Position => {
-                #[allow(clippy::cast_precision_loss)]
                 state.push(Val::Num((cap.start + 1) as f64));
             }
             CaptureLen::Finished(len) => {
@@ -1589,7 +1576,6 @@ fn gmatch_aux(state: &mut LuaState) -> LuaResult<u32> {
     let Val::Num(pos_f) = pos_val else {
         return Ok(0);
     };
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     let mut pos = pos_f as usize;
 
     let anchor = !pat.is_empty() && pat[0] == b'^';
@@ -1608,7 +1594,6 @@ fn gmatch_aux(state: &mut LuaState) -> LuaResult<u32> {
             if let Some(cl) = state.gc.closures.get_mut(closure_ref)
                 && let crate::vm::closure::Closure::Rust(rc) = cl
             {
-                #[allow(clippy::cast_precision_loss)]
                 {
                     rc.upvalues[2] = Val::Num(new_pos as f64);
                 }
@@ -1644,7 +1629,6 @@ pub fn str_gsub(state: &mut LuaState) -> LuaResult<u32> {
         return Err(state.type_error(3, "string/function/table"));
     }
     let repl_val = arg(state, 2);
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     let max_replacements = state.opt_integer(4, i64::MAX)?.max(0) as usize;
 
     let anchor = !pat.is_empty() && pat[0] == b'^';
@@ -1695,7 +1679,6 @@ pub fn str_gsub(state: &mut LuaState) -> LuaResult<u32> {
 
     let r = state.gc.intern_string(&result);
     state.push(Val::Str(r));
-    #[allow(clippy::cast_precision_loss)]
     state.push(Val::Num(count as f64));
     Ok(2)
 }
@@ -1825,11 +1808,7 @@ fn get_gsub_replacement(
 /// Convert a capture to a Val.
 fn get_capture_val(state: &mut LuaState, cap: &Capture, src: &[u8]) -> LuaResult<Val> {
     match cap.len {
-        CaptureLen::Position =>
-        {
-            #[allow(clippy::cast_precision_loss)]
-            Ok(Val::Num((cap.start + 1) as f64))
-        }
+        CaptureLen::Position => Ok(Val::Num((cap.start + 1) as f64)),
         CaptureLen::Finished(len) => {
             let r = state.gc.intern_string(&src[cap.start..cap.start + len]);
             Ok(Val::Str(r))

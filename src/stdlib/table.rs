@@ -44,7 +44,6 @@ fn set_raw(state: &mut LuaState, tref: GcRef<Table>, idx: i64, val: Val) -> LuaR
         .tables
         .get_mut(tref)
         .ok_or_else(|| runtime_error("table not found"))?;
-    #[allow(clippy::cast_precision_loss)]
     t.raw_set(Val::Num(idx as f64), val, strings)
 }
 
@@ -64,7 +63,6 @@ fn table_len(state: &LuaState, tref: GcRef<Table>) -> usize {
 pub fn tab_getn(state: &mut LuaState) -> LuaResult<u32> {
     let tref = check_table(state, "getn", 0)?;
     let n = table_len(state, tref);
-    #[allow(clippy::cast_precision_loss)]
     state.stack_set(state.base, Val::Num(n as f64));
     state.top = state.base + 1;
     Ok(1)
@@ -145,11 +143,7 @@ pub fn tab_concat(state: &mut LuaState) -> LuaResult<u32> {
 
     // j (default #table)
     let j = match arg(state, 3) {
-        Val::Nil => {
-            #[allow(clippy::cast_possible_wrap)]
-            let len = table_len(state, tref) as i64;
-            len
-        }
+        Val::Nil => table_len(state, tref) as i64,
         Val::Num(n) => n as i64,
         _ => return Err(bad_argument("concat", 4, "number expected")),
     };
@@ -193,7 +187,6 @@ pub fn tab_concat(state: &mut LuaState) -> LuaResult<u32> {
 
 pub fn tab_insert(state: &mut LuaState) -> LuaResult<u32> {
     let tref = check_table(state, "insert", 0)?;
-    #[allow(clippy::cast_possible_wrap)]
     let e = table_len(state, tref) as i64 + 1; // first empty element
 
     let n = nargs(state);
@@ -237,7 +230,6 @@ pub fn tab_insert(state: &mut LuaState) -> LuaResult<u32> {
 
 pub fn tab_remove(state: &mut LuaState) -> LuaResult<u32> {
     let tref = check_table(state, "remove", 0)?;
-    #[allow(clippy::cast_possible_wrap)]
     let e = table_len(state, tref) as i64;
 
     if e == 0 {
@@ -331,7 +323,6 @@ pub fn tab_foreachi(state: &mut LuaState) -> LuaResult<u32> {
         return Err(bad_argument("foreachi", 2, "function expected"));
     };
 
-    #[allow(clippy::cast_possible_wrap)]
     let n = table_len(state, tref) as i64;
 
     for i in 1..=n {
@@ -341,7 +332,6 @@ pub fn tab_foreachi(state: &mut LuaState) -> LuaResult<u32> {
         let call_base = state.top;
         state.ensure_stack(call_base + 4);
         state.stack_set(call_base, func_val);
-        #[allow(clippy::cast_precision_loss)]
         state.stack_set(call_base + 1, Val::Num(i as f64));
         state.stack_set(call_base + 2, v);
         state.top = call_base + 3;
@@ -372,7 +362,6 @@ pub fn tab_foreachi(state: &mut LuaState) -> LuaResult<u32> {
 /// extracts the optional comparator, and delegates to `auxsort`.
 pub fn tab_sort(state: &mut LuaState) -> LuaResult<u32> {
     let tref = check_table(state, "sort", 0)?;
-    #[allow(clippy::cast_possible_wrap)]
     let n = table_len(state, tref) as i64;
 
     // Optional comparison function (arg 1).

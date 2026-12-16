@@ -38,7 +38,6 @@ fn push_error(state: &mut LuaState, filename: &str, err: &std::io::Error) -> u32
     let msg_val = Val::Str(state.gc.intern_string(msg.as_bytes()));
     // Map std::io::Error to a numeric code. raw_os_error() gives the errno
     // on Unix; fall back to 0 for synthetic errors.
-    #[allow(clippy::cast_precision_loss)]
     let code = f64::from(err.raw_os_error().unwrap_or(0));
     state.push(Val::Nil);
     state.push(msg_val);
@@ -56,7 +55,7 @@ fn push_error(state: &mut LuaState, filename: &str, err: &std::io::Error) -> u32
 #[expect(unsafe_code, reason = "libc clock() returns CPU-time ticks")]
 pub fn os_clock(state: &mut LuaState) -> LuaResult<u32> {
     let ticks = unsafe { clock() };
-    #[allow(clippy::cast_precision_loss, clippy::cast_lossless)]
+    #[allow(clippy::cast_lossless)]
     let secs = ticks as f64 / CLOCKS_PER_SEC;
     state.push(Val::Num(secs));
     Ok(1)
@@ -83,11 +82,7 @@ fn get_date_field(
         .ok_or_else(|| runtime_error("table not found"))?;
     let val = table.get(key_val, &state.gc.string_arena);
     match val {
-        Val::Num(n) =>
-        {
-            #[allow(clippy::cast_possible_truncation)]
-            Ok(n as i32)
-        }
+        Val::Num(n) => Ok(n as i32),
         _ => match default {
             Some(d) => Ok(d),
             None => Err(runtime_error(format!(
@@ -129,7 +124,6 @@ pub fn os_time(state: &mut LuaState) -> LuaResult<u32> {
     if nargs(state) == 0 || matches!(arg(state, 0), Val::Nil) {
         // No args: current time via Rust std (no FFI needed).
         let t = current_time();
-        #[allow(clippy::cast_precision_loss)]
         let v = t as f64;
         state.push(Val::Num(v));
         return Ok(1);
@@ -163,7 +157,6 @@ pub fn os_time(state: &mut LuaState) -> LuaResult<u32> {
     if t == -1 {
         state.push(Val::Nil);
     } else {
-        #[allow(clippy::cast_precision_loss)]
         let v = t as f64;
         state.push(Val::Num(v));
     }
@@ -191,9 +184,7 @@ pub fn os_date(state: &mut LuaState) -> LuaResult<u32> {
 
     // Get time argument (default: current time).
     let t: TimeT = if nargs(state) > 1 && !matches!(arg(state, 1), Val::Nil) {
-        #[allow(clippy::cast_possible_truncation)]
-        let v = state.check_number(2)? as TimeT;
-        v
+        state.check_number(2)? as TimeT
     } else {
         current_time()
     };
@@ -253,7 +244,6 @@ fn os_date_table(state: &mut LuaState, tm: &Tm) -> LuaResult<u32> {
     // Helper to set an integer field.
     let mut set_int = |key: &str, val: i32| -> LuaResult<()> {
         let k = Val::Str(state.gc.intern_string(key.as_bytes()));
-        #[allow(clippy::cast_precision_loss)]
         let v = Val::Num(f64::from(val));
         let t = state
             .gc
@@ -343,7 +333,6 @@ pub fn os_execute(state: &mut LuaState) -> LuaResult<u32> {
             // PUC-Rio returns the raw status from system().
             // On POSIX, system() returns the wait status.
             // exit.code() gives the exit code, or None if killed by signal.
-            #[allow(clippy::cast_precision_loss)]
             let code = f64::from(exit.code().unwrap_or(-1));
             state.push(Val::Num(code));
         }
@@ -362,7 +351,6 @@ pub fn os_execute(state: &mut LuaState) -> LuaResult<u32> {
 ///
 /// Default exit code is `EXIT_SUCCESS` (0).
 pub fn os_exit(state: &mut LuaState) -> LuaResult<u32> {
-    #[allow(clippy::cast_possible_truncation)]
     let code = if nargs(state) > 0 && !matches!(arg(state, 0), Val::Nil) {
         state.check_number(1)? as i32
     } else {

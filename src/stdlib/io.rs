@@ -531,16 +531,7 @@ fn read_line(state: &mut LuaState, fp: *mut LibcFile) -> bool {
         // SAFETY: buf is a local 1024-byte array; fgets writes at most
         // buf.len() bytes and NUL-terminates; fp is an owned open
         // handle. A null result signals EOF or error (checked below).
-        let p = unsafe {
-            fgets(
-                buf.as_mut_ptr(),
-                #[allow(clippy::cast_possible_truncation, clippy::cast_possible_wrap)]
-                {
-                    buf.len() as i32
-                },
-                fp,
-            )
-        };
+        let p = unsafe { fgets(buf.as_mut_ptr(), { buf.len() as i32 }, fp) };
         if p.is_null() {
             // EOF or error.
             if result.is_empty() {
@@ -645,7 +636,6 @@ fn g_read(state: &mut LuaState, fp: *mut LibcFile, first_arg: usize) -> LuaResul
         let val = arg(state, i);
         match val {
             Val::Num(d) => {
-                #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
                 let n = d as usize;
                 if n == 0 {
                     success = test_eof(state, fp);
@@ -818,12 +808,7 @@ pub fn f_seek(state: &mut LuaState) -> LuaResult<u32> {
     // Parse offset (default 0).
     let offset = if nargs(state) > 2 && !matches!(arg(state, 2), Val::Nil) {
         match arg(state, 2) {
-            Val::Num(d) => {
-                #[allow(clippy::cast_possible_truncation)]
-                {
-                    d as i64
-                }
-            }
+            Val::Num(d) => d as i64,
             _ => return Err(bad_argument("seek", 3, "number expected")),
         }
     } else {
@@ -838,7 +823,6 @@ pub fn f_seek(state: &mut LuaState) -> LuaResult<u32> {
     }
 
     let pos = unsafe { ftell(fp) };
-    #[allow(clippy::cast_precision_loss)]
     state.push(Val::Num(pos as f64));
     Ok(1)
 }
@@ -868,12 +852,7 @@ pub fn f_setvbuf(state: &mut LuaState) -> LuaResult<u32> {
 
     let size = if nargs(state) > 2 && !matches!(arg(state, 2), Val::Nil) {
         match arg(state, 2) {
-            Val::Num(d) => {
-                #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-                {
-                    d as usize
-                }
-            }
+            Val::Num(d) => d as usize,
             _ => LUAL_BUFFERSIZE,
         }
     } else {

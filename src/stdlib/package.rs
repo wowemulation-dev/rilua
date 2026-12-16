@@ -1202,7 +1202,6 @@ pub fn open_package_lib(state: &mut LuaState) -> LuaResult<()> {
             .tables
             .get_mut(loaders_table)
             .ok_or_else(|| runtime_error("loaders table not found"))?;
-        #[allow(clippy::cast_precision_loss)]
         loaders_t.raw_set(
             Val::Num((i + 1) as f64),
             Val::Function(closure_ref),

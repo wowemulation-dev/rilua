@@ -553,7 +553,6 @@ impl Compiler {
                     return Err(self.syntax_error("constant table overflow"));
                 }
                 fs.proto.constants.push(val);
-                #[allow(clippy::cast_possible_truncation)]
                 return Ok(idx as u32);
             }
         };
@@ -566,7 +565,6 @@ impl Compiler {
             return Err(self.syntax_error("constant table overflow"));
         }
         fs.proto.constants.push(val);
-        #[allow(clippy::cast_possible_truncation)]
         let idx = idx as u32;
         fs.constant_index.insert(key, idx);
         Ok(idx)
@@ -588,7 +586,6 @@ impl Compiler {
             return Err(self.syntax_error("constant table overflow"));
         }
         fs.proto.constants.push(Val::Nil);
-        #[allow(clippy::cast_possible_truncation)]
         let idx = idx as u32;
         fs.proto.string_pool.push((idx, s.to_vec()));
         fs.constant_index.insert(key, idx);
@@ -616,7 +613,6 @@ impl Compiler {
             return Err(self.syntax_error("constant table overflow"));
         }
         fs.proto.constants.push(Val::Nil);
-        #[allow(clippy::cast_possible_truncation)]
         let idx = idx as u32;
         self.fs_mut().nil_k = Some(idx);
         Ok(idx)
@@ -688,7 +684,6 @@ impl Compiler {
         let fs = self.fs();
         for (i, uv) in fs.upvalues.iter().enumerate() {
             if uv.name == name {
-                #[allow(clippy::cast_possible_truncation)]
                 return Some(i as u8);
             }
         }
@@ -707,7 +702,6 @@ impl Compiler {
         // Check for duplicate
         for (i, uv) in fs.upvalues.iter().enumerate() {
             if uv.in_stack == in_stack && uv.index == index {
-                #[allow(clippy::cast_possible_truncation)]
                 return Ok(i as u8);
             }
         }
@@ -721,7 +715,6 @@ impl Compiler {
             name: name.to_string(),
         });
         fs.proto.num_upvalues = fs.upvalues.len() as u8;
-        #[allow(clippy::cast_possible_truncation)]
         Ok(idx as u8)
     }
 
@@ -785,7 +778,6 @@ impl Compiler {
         for (i, uv) in parent_fs.upvalues.iter().enumerate() {
             if uv.name == name {
                 // Found in parent's upvalues: chain it
-                #[allow(clippy::cast_possible_truncation)]
                 let uv_idx = self.add_upvalue(fs_idx, name, false, i as u8)?;
                 return Ok(Some(uv_idx));
             }
@@ -816,7 +808,6 @@ impl Compiler {
             start_pc: 0,
             end_pc: 0,
         });
-        #[allow(clippy::cast_possible_truncation)]
         let idx16 = idx as u16;
         fs.active_vars.push(idx16);
         Ok(idx16)
@@ -980,7 +971,6 @@ impl Compiler {
             instr.set_c(2);
             self.set_instruction(e.info as usize, instr);
             e.kind = ExprKind::NonReloc;
-            #[allow(clippy::cast_possible_wrap)]
             {
                 e.info = instr.a() as i32;
             }
@@ -1022,7 +1012,6 @@ impl Compiler {
     /// When the expression has jump lists (e.g., comparison results),
     /// emits LOADBOOL pair to materialize the boolean value.
     /// Maps to PUC-Rio's `exp2reg`.
-    #[allow(clippy::cast_sign_loss)]
     pub(crate) fn exp2reg(&mut self, e: &mut ExprContext, reg: u32, _line: u32) {
         let line = self.current_line;
         self.discharge2reg(e, reg, line);
@@ -1929,7 +1918,6 @@ fn compile_assign(
                 }
             }
             if conflict {
-                #[allow(clippy::cast_sign_loss)]
                 compiler.emit_abc(OpCode::Move, extra as u32, local_reg as u32, 0, line);
                 compiler.reserve_regs(1)?;
             }
@@ -1961,7 +1949,6 @@ fn compile_assign(
         }
     } else {
         adjust_assign(compiler, nvars, nexps, &mut last_e, line)?;
-        #[allow(clippy::cast_possible_truncation)]
         if nexps > nvars {
             compiler.fs_mut().free_reg -= (nexps - nvars) as u8;
         }
@@ -1999,7 +1986,6 @@ fn compile_local_decl(
         adjust_assign(compiler, nvars, nexps, &mut last_e, line)?;
     }
 
-    #[allow(clippy::cast_possible_truncation)]
     compiler.activate_locals(nvars as u32);
     Ok(())
 }
@@ -2249,9 +2235,7 @@ fn compile_generic_for(
     // Inner block for declared variables
     compiler.enter_block(false);
     let nvars = names.len();
-    #[allow(clippy::cast_possible_truncation)]
     compiler.activate_locals(nvars as u32);
-    #[allow(clippy::cast_possible_truncation)]
     compiler.reserve_regs(nvars as u32)?;
 
     compile_block(compiler, body)?;
@@ -2263,7 +2247,6 @@ fn compile_generic_for(
 
     // PUC-Rio: luaK_fixline(fs, line) -- tag TFORLOOP with the iterator
     // expression line, not the `for` keyword line.
-    #[allow(clippy::cast_possible_truncation)]
     let endfor = compiler.emit_abc(OpCode::TForLoop, base, 0, nvars as u32, iter_line);
     // JMP back to the beginning of the loop body
     let loop_jmp = compiler.emit_jump(compiler.current_line);
@@ -2454,7 +2437,6 @@ fn adjust_assign(
         // VARARG already reserved its one register above.
         // Matches PUC-Rio: `if (e->k == VCALL && extra > 1) luaK_reserveregs`
         if is_call && needed > 1 {
-            #[allow(clippy::cast_possible_truncation)]
             compiler.reserve_regs((needed - 1) as u32)?;
         }
     } else {
@@ -2464,10 +2446,8 @@ fn adjust_assign(
         if extra > 0 {
             // Pad with nils
             let reg = u32::from(compiler.fs().free_reg);
-            #[allow(clippy::cast_possible_truncation)]
             compiler.reserve_regs(extra as u32)?;
             // LOADNIL with coalescing (PUC-Rio luaK_nil)
-            #[allow(clippy::cast_possible_truncation)]
             let l = compiler.current_line;
             compiler.emit_nil(reg, extra as u32, l);
         }
@@ -2495,13 +2475,11 @@ fn compile_funcbody(
     for param in &body.params {
         compiler.new_local(param)?;
     }
-    #[allow(clippy::cast_possible_truncation)]
     {
         compiler.activate_locals(body.params.len() as u32);
     }
 
     // Set function metadata
-    #[allow(clippy::cast_possible_truncation)]
     {
         let num_params = body.params.len() as u8 + u8::from(need_self);
         compiler.fs_mut().proto.num_params = num_params;
@@ -2543,7 +2521,6 @@ fn compile_funcbody(
     parent_fs.proto.protos.push(ProtoRef::new(proto));
 
     // Emit CLOSURE instruction
-    #[allow(clippy::cast_possible_truncation)]
     let pc = compiler.emit_abx(OpCode::Closure, 0, proto_idx as u32, body.end_line);
 
     // Emit pseudo-instructions for upvalue capture.

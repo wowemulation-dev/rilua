@@ -705,7 +705,6 @@ impl LuaState {
     /// truncating any fractional part. Returns the value as `i64`.
     ///
     /// Matches PUC-Rio's `luaL_checkinteger`.
-    #[allow(clippy::cast_possible_truncation)]
     pub fn check_integer(&self, n: usize) -> LuaResult<i64> {
         Ok(self.check_number(n)? as i64)
     }

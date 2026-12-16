@@ -602,7 +602,6 @@ pub fn db_getinfo(state: &mut LuaState) -> LuaResult<u32> {
     // When a coroutine is passed, resolve against its CI stack.
     let (ci_idx, closure_ref, is_tail_call) = match func_val {
         Val::Num(n) => {
-            #[allow(clippy::cast_possible_truncation)]
             let level = n as usize;
 
             let resolved = if let Some(cr) = co_ref {
@@ -1246,7 +1245,6 @@ pub fn db_gethook(state: &mut LuaState) -> LuaResult<u32> {
     state.push(Val::Str(mask_ref));
 
     // Push the count.
-    #[allow(clippy::cast_precision_loss)]
     state.push(Val::Num(f64::from(base_hook_count)));
 
     Ok(3)
@@ -1297,7 +1295,6 @@ pub fn db_sethook(state: &mut LuaState) -> LuaResult<u32> {
     };
 
     // Parse optional count.
-    #[allow(clippy::cast_possible_truncation)]
     let count = if nargs(state) > arg_offset + 2 {
         match arg(state, arg_offset + 2) {
             Val::Num(n) => n as i32,
@@ -1369,7 +1366,6 @@ pub fn db_traceback(state: &mut LuaState) -> LuaResult<u32> {
     let arg_offset = get_thread_offset(state);
 
     // Level argument (arg_offset + 1).
-    #[allow(clippy::cast_possible_truncation)]
     let start_level = if nargs(state) > arg_offset + 1 {
         match arg(state, arg_offset + 1) {
             Val::Num(n) => n as usize,

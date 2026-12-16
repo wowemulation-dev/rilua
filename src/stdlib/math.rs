@@ -143,7 +143,6 @@ pub fn math_pow(state: &mut LuaState) -> LuaResult<u32> {
 
 pub fn math_ldexp(state: &mut LuaState) -> LuaResult<u32> {
     let x = state.check_number(1)?;
-    #[allow(clippy::cast_possible_truncation)]
     let e = state.check_integer(2)? as i32;
     push_num(state, ldexp(x, e))
 }
@@ -251,7 +250,6 @@ pub fn math_random(state: &mut LuaState) -> LuaResult<u32> {
     // Generate base random value r in [0, 1).
     // The `%` avoids the (rare) case of r==1, matching PUC-Rio.
     let raw = rng_next(state);
-    #[allow(clippy::cast_precision_loss)]
     let r: f64 = (raw % RAND_MAX) as f64 / RAND_MAX as f64;
 
     let n = nargs(state);
@@ -266,7 +264,6 @@ pub fn math_random(state: &mut LuaState) -> LuaResult<u32> {
             if u < 1 {
                 return Err(state.arg_error(1, "interval is empty"));
             }
-            #[allow(clippy::cast_precision_loss)]
             let result = (r * u as f64).floor() + 1.0;
             push_num(state, result)
         }
@@ -277,7 +274,6 @@ pub fn math_random(state: &mut LuaState) -> LuaResult<u32> {
             if l > u {
                 return Err(state.arg_error(2, "interval is empty"));
             }
-            #[allow(clippy::cast_precision_loss)]
             let result = (r * (u - l + 1) as f64).floor() + l as f64;
             push_num(state, result)
         }
@@ -288,7 +284,6 @@ pub fn math_random(state: &mut LuaState) -> LuaResult<u32> {
 /// `math.randomseed(x)` -- sets the seed for the pseudo-random generator.
 pub fn math_randomseed(state: &mut LuaState) -> LuaResult<u32> {
     let seed = state.check_integer(1)?;
-    #[allow(clippy::cast_sign_loss)]
     {
         state.rng_state = seed as u64;
     }
@@ -348,7 +343,6 @@ fn ldexp(x: f64, e: i32) -> f64 {
     }
 
     // Final multiplication with remaining exponent.
-    #[allow(clippy::cast_sign_loss)]
     let bias = ((1023 + exp) as u64) << 52;
     result * f64::from_bits(bias)
 }

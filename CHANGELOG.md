@@ -33,6 +33,10 @@ and this project adheres to
   staleness-checked `#[expect(unsafe_code, reason = ...)]` and add
   `// SAFETY:` justifications at pointer, dereference, transmute, and
   FFI sites; remove suppressions on functions without unsafe code
+- *(lint)* remove 111 redundant inline `clippy::cast_*` allow
+  attributes; the four lints are already allowed crate-wide in
+  `Cargo.toml`. The `cast_lossless` and `trivial_numeric_casts`
+  allows not covered by the crate-wide config remain.
 - *(dynmod)* reject a null `RILUA_MODULE_INFO` symbol instead of
   dereferencing it; `dlsym` can legitimately return null
 

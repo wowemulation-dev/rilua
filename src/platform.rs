@@ -318,57 +318,46 @@ pub(crate) mod wasm_stubs {
     // The C ctype functions take an `int` (unsigned char promoted).
     // We truncate to u8 and use Rust's ASCII methods.
 
-    #[allow(clippy::cast_sign_loss, clippy::cast_possible_truncation)]
     pub(crate) unsafe fn isalpha(c: i32) -> i32 {
         i32::from((c as u8).is_ascii_alphabetic())
     }
 
-    #[allow(clippy::cast_sign_loss, clippy::cast_possible_truncation)]
     pub(crate) unsafe fn iscntrl(c: i32) -> i32 {
         i32::from((c as u8).is_ascii_control())
     }
 
-    #[allow(clippy::cast_sign_loss, clippy::cast_possible_truncation)]
     pub(crate) unsafe fn isdigit(c: i32) -> i32 {
         i32::from((c as u8).is_ascii_digit())
     }
 
-    #[allow(clippy::cast_sign_loss, clippy::cast_possible_truncation)]
     pub(crate) unsafe fn islower(c: i32) -> i32 {
         i32::from((c as u8).is_ascii_lowercase())
     }
 
-    #[allow(clippy::cast_sign_loss, clippy::cast_possible_truncation)]
     pub(crate) unsafe fn ispunct(c: i32) -> i32 {
         i32::from((c as u8).is_ascii_punctuation())
     }
 
-    #[allow(clippy::cast_sign_loss, clippy::cast_possible_truncation)]
     pub(crate) unsafe fn isspace(c: i32) -> i32 {
         i32::from((c as u8).is_ascii_whitespace())
     }
 
-    #[allow(clippy::cast_sign_loss, clippy::cast_possible_truncation)]
     pub(crate) unsafe fn isupper(c: i32) -> i32 {
         i32::from((c as u8).is_ascii_uppercase())
     }
 
-    #[allow(clippy::cast_sign_loss, clippy::cast_possible_truncation)]
     pub(crate) unsafe fn isalnum(c: i32) -> i32 {
         i32::from((c as u8).is_ascii_alphanumeric())
     }
 
-    #[allow(clippy::cast_sign_loss, clippy::cast_possible_truncation)]
     pub(crate) unsafe fn isxdigit(c: i32) -> i32 {
         i32::from((c as u8).is_ascii_hexdigit())
     }
 
-    #[allow(clippy::cast_sign_loss, clippy::cast_possible_truncation)]
     pub(crate) unsafe fn tolower(c: i32) -> i32 {
         i32::from((c as u8).to_ascii_lowercase())
     }
 
-    #[allow(clippy::cast_sign_loss, clippy::cast_possible_truncation)]
     pub(crate) unsafe fn toupper(c: i32) -> i32 {
         i32::from((c as u8).to_ascii_uppercase())
     }
@@ -544,7 +533,6 @@ pub(crate) fn current_time() -> TimeT {
         // SystemTime::now() can theoretically be before UNIX_EPOCH on misconfigured
         // systems; fall back to 0 (same as what time(NULL) would do on error: -1,
         // but 0 is safer for Lua's os.time()).
-        #[allow(clippy::cast_possible_wrap)]
         match SystemTime::now().duration_since(UNIX_EPOCH) {
             Ok(d) => d.as_secs() as TimeT,
             Err(_) => 0,

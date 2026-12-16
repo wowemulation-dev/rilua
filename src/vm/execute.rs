@@ -186,13 +186,7 @@ fn type_error(
     let type_name = val.type_name();
     // pc is already incremented past the current instruction, so use pc-1.
     let current_pc = pc.saturating_sub(1);
-    let name_info = debug_info::getobjname(
-        proto,
-        current_pc,
-        #[allow(clippy::cast_possible_truncation)]
-        (reg as u32),
-        &state.gc.string_arena,
-    );
+    let name_info = debug_info::getobjname(proto, current_pc, reg as u32, &state.gc.string_arena);
     let message = if let Some((kind, name)) = name_info {
         format!("attempt to {opname} {kind} '{name}' (a {type_name} value)")
     } else {
@@ -362,7 +356,6 @@ impl LuaState {
         self.stack_set(call_base, hook_func);
         self.stack_set(call_base + 1, Val::Str(event_ref));
         if line >= 0 {
-            #[allow(clippy::cast_precision_loss)]
             self.stack_set(call_base + 2, Val::Num(f64::from(line)));
         } else {
             self.stack_set(call_base + 2, Val::Nil);
@@ -672,11 +665,9 @@ impl LuaState {
             let mut tbl = Table::new();
             for i in 0..nvar {
                 let val = self.stack_get(fixed + num_params + i);
-                #[allow(clippy::cast_precision_loss)]
                 let _ = tbl.raw_set(Val::Num((i + 1) as f64), val, &self.gc.string_arena);
             }
             let n_key = self.gc.intern_string(b"n");
-            #[allow(clippy::cast_precision_loss)]
             let _ = tbl.raw_set(
                 Val::Str(n_key),
                 Val::Num(nvar as f64),
@@ -1185,11 +1176,9 @@ pub fn execute(state: &mut LuaState) -> LuaResult<()> {
                     // Line hook: fire on new function entry, jump back,
                     // or new source line (PUC-Rio: traceexec lines 70-78).
                     if (state.hook.hook_mask & MASK_LINE) != 0 {
-                        #[allow(clippy::cast_possible_wrap)]
                         let newline = proto.line_info.get(npc).copied().unwrap_or(0) as i32;
                         let should_fire = npc == 0 || pc <= old_pc || {
                             let old_npc = old_pc.wrapping_sub(1);
-                            #[allow(clippy::cast_possible_wrap)]
                             let oldline = proto.line_info.get(old_npc).copied().unwrap_or(0) as i32;
                             newline != oldline
                         };
@@ -1498,7 +1487,6 @@ pub fn execute(state: &mut LuaState) -> LuaResult<()> {
                                 state.gc.string_arena.get(r).ok_or_else(|| {
                                     runtime_error_simple("invalid string reference")
                                 })?;
-                            #[allow(clippy::cast_precision_loss)]
                             state.stack_set(ra, Val::Num(s.len() as f64));
                         }
                         Val::Table(r) => {
@@ -1507,7 +1495,6 @@ pub fn execute(state: &mut LuaState) -> LuaResult<()> {
                                 state.gc.tables.get(r).ok_or_else(|| {
                                     runtime_error_simple("invalid table reference")
                                 })?;
-                            #[allow(clippy::cast_precision_loss)]
                             let len = t.len(&state.gc.string_arena) as f64;
                             state.stack_set(ra, Val::Num(len));
                         }

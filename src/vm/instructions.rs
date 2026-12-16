@@ -487,7 +487,6 @@ impl Instruction {
     #[must_use]
     pub fn opcode(self) -> OpCode {
         let op = (self.0 >> POS_OP) & MASK_OP;
-        #[allow(clippy::cast_possible_truncation)]
         OpCode::from_u8(op as u8).unwrap_or(OpCode::Move)
     }
 
