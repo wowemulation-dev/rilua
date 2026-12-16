@@ -531,7 +531,7 @@ fn read_line(state: &mut LuaState, fp: *mut LibcFile) -> bool {
         // SAFETY: buf is a local 1024-byte array; fgets writes at most
         // buf.len() bytes and NUL-terminates; fp is an owned open
         // handle. A null result signals EOF or error (checked below).
-        let p = unsafe { fgets(buf.as_mut_ptr(), { buf.len() as i32 }, fp) };
+        let p = unsafe { fgets(buf.as_mut_ptr(), buf.len() as i32, fp) };
         if p.is_null() {
             // EOF or error.
             if result.is_empty() {
