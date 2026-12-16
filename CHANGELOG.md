@@ -8,6 +8,13 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [0.1.34](https://github.com/wowemulation-dev/rilua/compare/v0.1.33...v0.1.34) - 2026-12-16
+
+### Fixed
+
+- *(ci)* use native Intel runner for x86_64 macOS
+- *(ci)* install release targets and allow tag rebuilds
+
 ## [0.1.32](https://github.com/wowemulation-dev/rilua/compare/v0.1.31...v0.1.32) - 2026-12-16
 
 ### Fixed
