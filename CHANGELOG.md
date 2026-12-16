@@ -8,6 +8,14 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [0.1.35](https://github.com/wowemulation-dev/rilua/compare/v0.1.34...v0.1.35) - 2026-12-16
+
+### Fixed
+
+- *(ci)* ship only Apple Silicon macOS binaries
+- *(ci)* build both macOS targets in one job
+- *(ci)* cross-build macOS arm64 on Intel runner
+
 ## [0.1.34](https://github.com/wowemulation-dev/rilua/compare/v0.1.33...v0.1.34) - 2026-12-16
 
 ### Fixed
