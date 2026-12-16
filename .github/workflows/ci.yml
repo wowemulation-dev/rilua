@@ -202,7 +202,10 @@ jobs:
           tool: cargo-nextest
 
       - name: Run tests
-        run: cargo nextest run --all-targets
+        # --features dynmod additionally runs tests/dynmod.rs and the
+        # feature-gated unit tests in src; the example cdylib is built
+        # by the tests themselves.
+        run: cargo nextest run --all-targets --features dynmod
 
   # Behavioral equivalence: compare rilua against PUC-Rio Lua 5.1.1.
   # The oracle tests skip when the reference binary is absent, so this job

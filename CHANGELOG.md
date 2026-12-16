@@ -12,6 +12,8 @@ and this project adheres to
 
 - *(ci)* dependency policy job running `cargo deny check`
 - *(ci)* markdown lint job (mado), gated on documentation changes
+- *(ci)* run the feature-gated dynmod tests in the test job
+  (`--features dynmod`); they previously compiled but never ran
 - *(build)* PGO profile workflow: `scripts/build-pgo.sh` generates
   `.pgo/merged.prof`; the performance gate builds with the committed
   profile and warns on plain builds that readings include placement
