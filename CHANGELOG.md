@@ -8,6 +8,14 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Fixed
+
+- *(io)* remove leftover unnecessary braces around the `fgets`
+  buffer-size argument; rustc 1.98 (MSRV, CI toolchain) rejects them,
+  which failed the documentation and quick-checks CI jobs
+- *(ci)* name the `mado` package in the git install; upstream v0.4.0
+  ships a second binary package, which broke the unqualified install
+
 ## [0.1.31](https://github.com/wowemulation-dev/rilua/compare/v0.1.30...v0.1.31) - 2026-12-16
 
 ### Changed

@@ -162,7 +162,7 @@ jobs:
           toolchain: 1.98
 
       - name: Install mado
-        run: cargo install --git https://github.com/akiomik/mado --tag v0.4.0
+        run: cargo install --git https://github.com/akiomik/mado --tag v0.4.0 mado
 
       - name: Lint markdown
         run: mado check .
