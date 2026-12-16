@@ -1,7 +1,4 @@
-//! Mirrors the "Embedding Example" code block in `docs/src/api.md`.
-//!
-//! Keep this file in sync with the snippet: changes here must be
-//! reflected in the docs and vice versa.
+//! Basic embedding example.
 //!
 //! Usage:
 //!     cargo run --example embedding
