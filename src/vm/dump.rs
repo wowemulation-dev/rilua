@@ -52,16 +52,16 @@ const INTEGRAL_FLAG: u8 = 0;
 // ---------------------------------------------------------------------------
 
 /// Constant type: nil.
-const LUA_TNIL: u8 = 0;
+pub(crate) const LUA_TNIL: u8 = 0;
 
 /// Constant type: boolean.
-const LUA_TBOOLEAN: u8 = 1;
+pub(crate) const LUA_TBOOLEAN: u8 = 1;
 
 /// Constant type: number (f64).
-const LUA_TNUMBER: u8 = 3;
+pub(crate) const LUA_TNUMBER: u8 = 3;
 
 /// Constant type: string.
-const LUA_TSTRING: u8 = 4;
+pub(crate) const LUA_TSTRING: u8 = 4;
 
 // ---------------------------------------------------------------------------
 // DumpState

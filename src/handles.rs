@@ -7,7 +7,7 @@
 
 use std::any::Any;
 
-use crate::error::{LuaError, LuaResult, RuntimeError};
+use crate::error::{LuaResult, runtime_error};
 use crate::vm::closure::Closure;
 use crate::vm::gc::arena::GcRef;
 use crate::vm::state::{LuaState, LuaThread, ThreadStatus};
@@ -54,25 +54,21 @@ impl AnyUserData {
 impl Table {
     /// Gets a value by key without metamethod dispatch.
     pub fn raw_get(&self, state: &LuaState, key: Val) -> LuaResult<Val> {
-        let table = state.gc.tables.get(self.0).ok_or_else(|| {
-            LuaError::Runtime(RuntimeError {
-                message: "table has been collected".into(),
-                level: 0,
-                traceback: vec![],
-            })
-        })?;
+        let table = state
+            .gc
+            .tables
+            .get(self.0)
+            .ok_or_else(|| runtime_error("table has been collected"))?;
         Ok(table.get(key, &state.gc.string_arena))
     }
 
     /// Sets a value by key without metamethod dispatch.
     pub fn raw_set(&self, state: &mut LuaState, key: Val, value: Val) -> LuaResult<()> {
-        let table = state.gc.tables.get_mut(self.0).ok_or_else(|| {
-            LuaError::Runtime(RuntimeError {
-                message: "table has been collected".into(),
-                level: 0,
-                traceback: vec![],
-            })
-        })?;
+        let table = state
+            .gc
+            .tables
+            .get_mut(self.0)
+            .ok_or_else(|| runtime_error("table has been collected"))?;
         table.raw_set(key, value, &state.gc.string_arena)
     }
 
@@ -87,13 +83,11 @@ impl Table {
 
     /// Sets or clears the metatable for this table.
     pub fn set_metatable(&self, state: &mut LuaState, mt: Option<Self>) -> LuaResult<()> {
-        let table = state.gc.tables.get_mut(self.0).ok_or_else(|| {
-            LuaError::Runtime(RuntimeError {
-                message: "table has been collected".into(),
-                level: 0,
-                traceback: vec![],
-            })
-        })?;
+        let table = state
+            .gc
+            .tables
+            .get_mut(self.0)
+            .ok_or_else(|| runtime_error("table has been collected"))?;
         table.set_metatable(mt.map(|t| t.0));
         Ok(())
     }
@@ -149,13 +143,11 @@ impl AnyUserData {
 
     /// Sets the metatable for this userdata.
     pub fn set_metatable(&self, state: &mut LuaState, mt: Option<Table>) -> LuaResult<()> {
-        let ud = state.gc.userdata.get_mut(self.0).ok_or_else(|| {
-            LuaError::Runtime(RuntimeError {
-                message: "userdata has been collected".into(),
-                level: 0,
-                traceback: vec![],
-            })
-        })?;
+        let ud = state
+            .gc
+            .userdata
+            .get_mut(self.0)
+            .ok_or_else(|| runtime_error("userdata has been collected"))?;
         ud.set_metatable(mt.map(|t| t.0));
         Ok(())
     }

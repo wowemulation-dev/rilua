@@ -5,7 +5,7 @@
 use std::any::Any;
 
 use crate::conversion::{FromLua, IntoLua};
-use crate::error::{LuaError, LuaResult, RuntimeError};
+use crate::error::{LuaResult, runtime_error};
 use crate::handles::{AnyUserData, Function, Table};
 use crate::vm::closure::{Closure, LuaClosure, RustClosure, RustFn};
 use crate::vm::proto::ProtoRef;
@@ -80,13 +80,11 @@ pub trait LuaApiMut: LuaApi {
         let key_ref = state.gc.intern_string(name.as_bytes());
         let key = Val::Str(key_ref);
         let global = state.global;
-        let table = state.gc.tables.get_mut(global).ok_or_else(|| {
-            LuaError::Runtime(RuntimeError {
-                message: "global table not found".into(),
-                level: 0,
-                traceback: vec![],
-            })
-        })?;
+        let table = state
+            .gc
+            .tables
+            .get_mut(global)
+            .ok_or_else(|| runtime_error("global table not found"))?;
         table.raw_set(key, val, &state.gc.string_arena)
     }
 

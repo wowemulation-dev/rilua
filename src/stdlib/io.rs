@@ -2,7 +2,9 @@
 //!
 //! Reference: `liolib.c` in PUC-Rio Lua 5.1.1.
 
-use crate::error::{LuaError, LuaResult, RuntimeError};
+use super::{arg, bad_argument, nargs};
+use crate::error::{LuaResult, runtime_error};
+
 use crate::vm::closure::{Closure, RustClosure};
 use crate::vm::gc::arena::GcRef;
 use crate::vm::state::LuaState;
@@ -65,37 +67,6 @@ unsafe impl Send for IoFile {}
 // ---------------------------------------------------------------------------
 // Argument helpers (same pattern as other stdlib modules)
 // ---------------------------------------------------------------------------
-
-#[inline]
-fn nargs(state: &LuaState) -> usize {
-    state.top.saturating_sub(state.base)
-}
-
-#[inline]
-fn arg(state: &LuaState, n: usize) -> Val {
-    let idx = state.base + n;
-    if idx < state.top {
-        state.stack_get(idx)
-    } else {
-        Val::Nil
-    }
-}
-
-fn bad_argument(name: &str, n: usize, msg: &str) -> LuaError {
-    LuaError::Runtime(RuntimeError {
-        message: format!("bad argument #{n} to '{name}' ({msg})"),
-        level: 0,
-        traceback: vec![],
-    })
-}
-
-fn runtime_error(msg: String) -> LuaError {
-    LuaError::Runtime(RuntimeError {
-        message: msg,
-        level: 0,
-        traceback: vec![],
-    })
-}
 
 fn check_string(state: &LuaState, name: &str, n: usize) -> LuaResult<Vec<u8>> {
     let val = arg(state, n);
@@ -187,12 +158,12 @@ fn tofile(state: &mut LuaState, arg_n: usize) -> LuaResult<*mut LibcFile> {
         .gc
         .userdata
         .get(ud_ref)
-        .ok_or_else(|| runtime_error("invalid file handle".into()))?;
+        .ok_or_else(|| runtime_error("invalid file handle"))?;
     let io_file = ud
         .downcast_ref::<IoFile>()
-        .ok_or_else(|| runtime_error("invalid file handle".into()))?;
+        .ok_or_else(|| runtime_error("invalid file handle"))?;
     if io_file.file.is_null() {
-        return Err(runtime_error("attempt to use a closed file".into()));
+        return Err(runtime_error("attempt to use a closed file"));
     }
     Ok(io_file.file)
 }
@@ -204,7 +175,7 @@ fn getiofile(state: &mut LuaState, key: &str) -> LuaResult<GcRef<Userdata>> {
         .gc
         .tables
         .get(state.registry)
-        .ok_or_else(|| runtime_error("registry not found".into()))?;
+        .ok_or_else(|| runtime_error("registry not found"))?;
     let val = registry.get_str(key_ref, &state.gc.string_arena);
     match val {
         Val::Userdata(r) => Ok(r),
@@ -227,10 +198,10 @@ fn getiofile_ptr(state: &mut LuaState, key: &str) -> LuaResult<*mut LibcFile> {
         .gc
         .userdata
         .get(ud_ref)
-        .ok_or_else(|| runtime_error("invalid file handle".into()))?;
+        .ok_or_else(|| runtime_error("invalid file handle"))?;
     let io_file = ud
         .downcast_ref::<IoFile>()
-        .ok_or_else(|| runtime_error("invalid file handle".into()))?;
+        .ok_or_else(|| runtime_error("invalid file handle"))?;
     if io_file.file.is_null() {
         return Err(runtime_error(format!(
             "standard {} file is closed",
@@ -252,7 +223,7 @@ fn setiofile(state: &mut LuaState, key: &str, val: Val) -> LuaResult<()> {
         .gc
         .tables
         .get_mut(registry)
-        .ok_or_else(|| runtime_error("registry not found".into()))?;
+        .ok_or_else(|| runtime_error("registry not found"))?;
     reg.raw_set(Val::Str(key_ref), val, &state.gc.string_arena)?;
     Ok(())
 }
@@ -271,13 +242,13 @@ fn aux_close(state: &mut LuaState, ud_ref: GcRef<Userdata>) -> LuaResult<u32> {
         .gc
         .userdata
         .get_mut(ud_ref)
-        .ok_or_else(|| runtime_error("invalid file handle".into()))?;
+        .ok_or_else(|| runtime_error("invalid file handle"))?;
     let io_file = ud
         .downcast_mut::<IoFile>()
-        .ok_or_else(|| runtime_error("invalid file handle".into()))?;
+        .ok_or_else(|| runtime_error("invalid file handle"))?;
     let fp = io_file.file;
     if fp.is_null() {
-        return Err(runtime_error("attempt to use a closed file".into()));
+        return Err(runtime_error("attempt to use a closed file"));
     }
     io_file.file = std::ptr::null_mut();
     if io_file.is_pipe {
@@ -367,10 +338,10 @@ pub fn io_open(state: &mut LuaState) -> LuaResult<u32> {
         .gc
         .userdata
         .get_mut(ud_ref)
-        .ok_or_else(|| runtime_error("file handle lost".into()))?;
+        .ok_or_else(|| runtime_error("file handle lost"))?;
     let io_file = ud
         .downcast_mut::<IoFile>()
-        .ok_or_else(|| runtime_error("invalid file handle".into()))?;
+        .ok_or_else(|| runtime_error("invalid file handle"))?;
     io_file.file = fp;
 
     state.push(ud_val);
@@ -409,10 +380,10 @@ pub fn io_gc(state: &mut LuaState) -> LuaResult<u32> {
         .gc
         .userdata
         .get(ud_ref)
-        .ok_or_else(|| runtime_error("invalid file handle".into()))?;
+        .ok_or_else(|| runtime_error("invalid file handle"))?;
     let io_file = ud
         .downcast_ref::<IoFile>()
-        .ok_or_else(|| runtime_error("invalid file handle".into()))?;
+        .ok_or_else(|| runtime_error("invalid file handle"))?;
     if !io_file.file.is_null() && !io_file.is_std_handle {
         // Close the file, ignoring errors.
         let _ = aux_close(state, ud_ref);
@@ -434,10 +405,10 @@ pub fn io_tostring(state: &mut LuaState) -> LuaResult<u32> {
         .gc
         .userdata
         .get(ud_ref)
-        .ok_or_else(|| runtime_error("invalid file handle".into()))?;
+        .ok_or_else(|| runtime_error("invalid file handle"))?;
     let io_file = ud
         .downcast_ref::<IoFile>()
-        .ok_or_else(|| runtime_error("invalid file handle".into()))?;
+        .ok_or_else(|| runtime_error("invalid file handle"))?;
     let s = if io_file.file.is_null() {
         "file (closed)".to_string()
     } else {
@@ -766,10 +737,10 @@ fn g_iofile(state: &mut LuaState, key: &str, mode: &str) -> LuaResult<u32> {
                 .gc
                 .userdata
                 .get_mut(ud_ref)
-                .ok_or_else(|| runtime_error("file handle lost".into()))?;
+                .ok_or_else(|| runtime_error("file handle lost"))?;
             let io_file = ud
                 .downcast_mut::<IoFile>()
-                .ok_or_else(|| runtime_error("invalid file handle".into()))?;
+                .ok_or_else(|| runtime_error("invalid file handle"))?;
             io_file.file = fp;
 
             setiofile(state, key, ud_val)?;
@@ -921,7 +892,7 @@ fn io_readline(state: &mut LuaState) -> LuaResult<u32> {
             .gc
             .closures
             .get(closure_ref)
-            .ok_or_else(|| runtime_error("io_readline: invalid closure".into()))?;
+            .ok_or_else(|| runtime_error("io_readline: invalid closure"))?;
         let upvalues = match cl {
             Closure::Rust(rc) => &rc.upvalues,
             Closure::Lua(_) => return Ok(0),
@@ -934,19 +905,19 @@ fn io_readline(state: &mut LuaState) -> LuaResult<u32> {
 
     // Get the FILE* from the upvalue.
     let Val::Userdata(ud_ref) = file_val else {
-        return Err(runtime_error("file is already closed".into()));
+        return Err(runtime_error("file is already closed"));
     };
     let fp = {
         let ud = state
             .gc
             .userdata
             .get(ud_ref)
-            .ok_or_else(|| runtime_error("file is already closed".into()))?;
+            .ok_or_else(|| runtime_error("file is already closed"))?;
         let io_file = ud
             .downcast_ref::<IoFile>()
-            .ok_or_else(|| runtime_error("file is already closed".into()))?;
+            .ok_or_else(|| runtime_error("file is already closed"))?;
         if io_file.file.is_null() {
-            return Err(runtime_error("file is already closed".into()));
+            return Err(runtime_error("file is already closed"));
         }
         io_file.file
     };
@@ -1009,10 +980,10 @@ pub fn io_lines(state: &mut LuaState) -> LuaResult<u32> {
         .gc
         .userdata
         .get_mut(ud_ref)
-        .ok_or_else(|| runtime_error("file handle lost".into()))?;
+        .ok_or_else(|| runtime_error("file handle lost"))?;
     let io_file = ud
         .downcast_mut::<IoFile>()
-        .ok_or_else(|| runtime_error("invalid file handle".into()))?;
+        .ok_or_else(|| runtime_error("invalid file handle"))?;
     io_file.file = fp;
 
     Ok(aux_lines(state, ud_val, true)) // toclose=true: auto-close on EOF
@@ -1037,10 +1008,10 @@ pub fn io_tmpfile(state: &mut LuaState) -> LuaResult<u32> {
         .gc
         .userdata
         .get_mut(ud_ref)
-        .ok_or_else(|| runtime_error("file handle lost".into()))?;
+        .ok_or_else(|| runtime_error("file handle lost"))?;
     let io_file = ud
         .downcast_mut::<IoFile>()
-        .ok_or_else(|| runtime_error("invalid file handle".into()))?;
+        .ok_or_else(|| runtime_error("invalid file handle"))?;
     io_file.file = fp;
 
     state.push(ud_val);
@@ -1077,10 +1048,10 @@ pub fn io_popen(state: &mut LuaState) -> LuaResult<u32> {
         .gc
         .userdata
         .get_mut(ud_ref)
-        .ok_or_else(|| runtime_error("file handle lost".into()))?;
+        .ok_or_else(|| runtime_error("file handle lost"))?;
     let io_file = ud
         .downcast_mut::<IoFile>()
-        .ok_or_else(|| runtime_error("invalid file handle".into()))?;
+        .ok_or_else(|| runtime_error("invalid file handle"))?;
     io_file.file = fp;
     io_file.is_pipe = true;
 
@@ -1104,7 +1075,7 @@ fn createmeta(state: &mut LuaState) -> LuaResult<GcRef<Table>> {
         .gc
         .tables
         .get_mut(mt)
-        .ok_or_else(|| runtime_error("FILE* metatable not found".into()))?;
+        .ok_or_else(|| runtime_error("FILE* metatable not found"))?;
     mt_table.raw_set(Val::Str(index_key), Val::Table(mt), &state.gc.string_arena)?;
 
     // Register file methods + metamethods.
@@ -1149,7 +1120,7 @@ fn createstdfile(
         .gc
         .tables
         .get_mut(io_table)
-        .ok_or_else(|| runtime_error("io table not found".into()))?;
+        .ok_or_else(|| runtime_error("io table not found"))?;
     table.raw_set(Val::Str(key), ud_val, &state.gc.string_arena)?;
 
     // Optionally store as default input/output.

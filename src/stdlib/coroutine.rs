@@ -20,7 +20,9 @@
 //! equivalent) determines the yield boundary: yield is only allowed when
 //! `n_ccalls == 0`, preventing yield across C-call boundaries.
 
-use crate::error::{LuaError, LuaResult, RuntimeError};
+use super::{arg, nargs};
+use crate::error::{LuaError, LuaResult, runtime_error};
+
 use crate::vm::callinfo::LUA_MULTRET;
 use crate::vm::closure::{Closure, RustClosure, Upvalue};
 use crate::vm::execute::{self, CallResult};
@@ -31,31 +33,6 @@ use crate::vm::value::Val;
 // ---------------------------------------------------------------------------
 // Argument helpers (same pattern as other stdlib modules)
 // ---------------------------------------------------------------------------
-
-/// Returns the number of arguments passed to the current Rust function.
-fn nargs(state: &LuaState) -> usize {
-    let func = state.call_stack[state.ci].func;
-    if state.top > func + 1 {
-        state.top - func - 1
-    } else {
-        0
-    }
-}
-
-/// Returns argument `n` (0-based) to the current Rust function.
-fn arg(state: &LuaState, n: usize) -> Val {
-    let func = state.call_stack[state.ci].func;
-    state.stack_get(func + 1 + n)
-}
-
-/// Creates a simple runtime error.
-fn simple_error(msg: String) -> LuaError {
-    LuaError::Runtime(RuntimeError {
-        message: msg,
-        level: 0,
-        traceback: vec![],
-    })
-}
 
 // ---------------------------------------------------------------------------
 // coroutine.create(f)
@@ -76,16 +53,16 @@ pub fn co_create(state: &mut LuaState) -> LuaResult<u32> {
                 .gc
                 .closures
                 .get(r)
-                .ok_or_else(|| simple_error("invalid function reference".into()))?;
+                .ok_or_else(|| runtime_error("invalid function reference"))?;
             if matches!(cl, Closure::Rust(_)) {
-                return Err(simple_error(
-                    "bad argument #1 to 'create' (Lua function expected)".into(),
+                return Err(runtime_error(
+                    "bad argument #1 to 'create' (Lua function expected)",
                 ));
             }
         }
         _ => {
-            return Err(simple_error(
-                "bad argument #1 to 'create' (Lua function expected)".into(),
+            return Err(runtime_error(
+                "bad argument #1 to 'create' (Lua function expected)",
             ));
         }
     }
@@ -110,8 +87,8 @@ pub fn co_create(state: &mut LuaState) -> LuaResult<u32> {
 pub fn co_resume(state: &mut LuaState) -> LuaResult<u32> {
     let co_val = arg(state, 0);
     let Val::Thread(co_ref) = co_val else {
-        return Err(simple_error(
-            "bad argument #1 to 'resume' (coroutine expected)".into(),
+        return Err(runtime_error(
+            "bad argument #1 to 'resume' (coroutine expected)",
         ));
     };
 
@@ -405,8 +382,8 @@ pub fn co_yield(state: &mut LuaState) -> LuaResult<u32> {
     // thread's initial call always increments nCcalls in PUC-Rio, making
     // yield impossible there).
     if state.current_thread.is_none() || state.n_ccalls > 0 {
-        return Err(simple_error(
-            "attempt to yield across metamethod/C-call boundary".into(),
+        return Err(runtime_error(
+            "attempt to yield across metamethod/C-call boundary",
         ));
     }
 
@@ -438,16 +415,16 @@ pub fn co_wrap(state: &mut LuaState) -> LuaResult<u32> {
                 .gc
                 .closures
                 .get(r)
-                .ok_or_else(|| simple_error("invalid function reference".into()))?;
+                .ok_or_else(|| runtime_error("invalid function reference"))?;
             if matches!(cl, Closure::Rust(_)) {
-                return Err(simple_error(
-                    "bad argument #1 to 'wrap' (Lua function expected)".into(),
+                return Err(runtime_error(
+                    "bad argument #1 to 'wrap' (Lua function expected)",
                 ));
             }
         }
         _ => {
-            return Err(simple_error(
-                "bad argument #1 to 'wrap' (Lua function expected)".into(),
+            return Err(runtime_error(
+                "bad argument #1 to 'wrap' (Lua function expected)",
             ));
         }
     }
@@ -472,7 +449,7 @@ fn wrap_aux(state: &mut LuaState) -> LuaResult<u32> {
     let ci_func = state.call_stack[state.ci].func;
     let func_val = state.stack_get(ci_func);
     let Val::Function(closure_ref) = func_val else {
-        return Err(simple_error("invalid wrap closure".into()));
+        return Err(runtime_error("invalid wrap closure"));
     };
 
     let co_ref = {
@@ -480,16 +457,16 @@ fn wrap_aux(state: &mut LuaState) -> LuaResult<u32> {
             .gc
             .closures
             .get(closure_ref)
-            .ok_or_else(|| simple_error("invalid closure reference".into()))?;
+            .ok_or_else(|| runtime_error("invalid closure reference"))?;
         match cl {
             Closure::Rust(rc) => {
                 if let Some(Val::Thread(r)) = rc.upvalues.first() {
                     *r
                 } else {
-                    return Err(simple_error("wrap: missing thread upvalue".into()));
+                    return Err(runtime_error("wrap: missing thread upvalue"));
                 }
             }
-            _ => return Err(simple_error("wrap: expected Rust closure".into())),
+            _ => return Err(runtime_error("wrap: expected Rust closure")),
         }
     };
 
@@ -542,11 +519,7 @@ fn wrap_aux(state: &mut LuaState) -> LuaResult<u32> {
                     .map_or_default(|s| String::from_utf8_lossy(s.data()).to_string()),
                 _ => format!("{final_val}"),
             };
-            Err(LuaError::Runtime(RuntimeError {
-                message: display,
-                level: 0,
-                traceback: vec![],
-            }))
+            Err(runtime_error(display))
         }
     }
 }
@@ -562,8 +535,8 @@ fn wrap_aux(state: &mut LuaState) -> LuaResult<u32> {
 pub fn co_status(state: &mut LuaState) -> LuaResult<u32> {
     let co_val = arg(state, 0);
     let Val::Thread(co_ref) = co_val else {
-        return Err(simple_error(
-            "bad argument #1 to 'status' (coroutine expected)".into(),
+        return Err(runtime_error(
+            "bad argument #1 to 'status' (coroutine expected)",
         ));
     };
 

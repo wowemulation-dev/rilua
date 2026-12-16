@@ -4,7 +4,9 @@
 
 use std::io::Write;
 
-use crate::error::{LuaError, LuaResult, RuntimeError};
+use super::{arg, bad_argument, nargs};
+use crate::error::{LuaError, LuaResult, RuntimeError, runtime_error};
+
 use crate::vm::callinfo::LUA_MULTRET;
 use crate::vm::execute;
 use crate::vm::metatable::{self, val_raw_equal};
@@ -15,43 +17,6 @@ use crate::vm::value::{Userdata, Val};
 // ---------------------------------------------------------------------------
 // Argument helpers
 // ---------------------------------------------------------------------------
-
-/// Number of arguments passed to the current function.
-#[inline]
-fn nargs(state: &LuaState) -> usize {
-    state.top.saturating_sub(state.base)
-}
-
-/// Gets argument at position `n` (0-indexed from first arg).
-///
-/// Returns `Val::Nil` if `n` is past the actual argument count.
-#[inline]
-fn arg(state: &LuaState, n: usize) -> Val {
-    let idx = state.base + n;
-    if idx < state.top {
-        state.stack_get(idx)
-    } else {
-        Val::Nil
-    }
-}
-
-/// Returns "bad argument" error.
-fn bad_argument(name: &str, n: usize, msg: &str) -> LuaError {
-    LuaError::Runtime(RuntimeError {
-        message: format!("bad argument #{n} to '{name}' ({msg})"),
-        level: 0,
-        traceback: vec![],
-    })
-}
-
-/// Returns a simple runtime error (no source location).
-fn simple_error(msg: String) -> LuaError {
-    LuaError::Runtime(RuntimeError {
-        message: msg,
-        level: 0,
-        traceback: vec![],
-    })
-}
 
 /// Check minimum argument count.
 fn check_args(name: &str, state: &LuaState, min: usize) -> LuaResult<()> {
@@ -307,7 +272,7 @@ pub fn lua_assert(state: &mut LuaState) -> LuaResult<u32> {
             format!("{msg}")
         };
 
-        return Err(simple_error(error_msg));
+        return Err(runtime_error(error_msg));
     }
 
     // Return all arguments.
@@ -592,7 +557,7 @@ pub fn lua_setmetatable(state: &mut LuaState) -> LuaResult<u32> {
             .get(existing_mt)
             .is_some_and(|t| !t.get_str(key_ref, &state.gc.string_arena).is_nil());
         if has_protection {
-            return Err(simple_error(
+            return Err(runtime_error(
                 "cannot change a protected metatable".to_string(),
             ));
         }
@@ -1055,7 +1020,7 @@ pub fn lua_dofile(state: &mut LuaState) -> LuaResult<u32> {
         let mut buf = Vec::new();
         std::io::stdin()
             .read_to_end(&mut buf)
-            .map_err(|e| simple_error(format!("cannot read stdin: {e}")))?;
+            .map_err(|e| runtime_error(format!("cannot read stdin: {e}")))?;
         (buf, "=stdin".to_string())
     } else {
         let Val::Str(r) = filename_val else {
@@ -1068,7 +1033,7 @@ pub fn lua_dofile(state: &mut LuaState) -> LuaResult<u32> {
             .map_or_default(|s| String::from_utf8_lossy(s.data()).into_owned());
 
         let contents = std::fs::read(&filename)
-            .map_err(|e| simple_error(format!("cannot open {filename}: {e}")))?;
+            .map_err(|e| runtime_error(format!("cannot open {filename}: {e}")))?;
         (contents, format!("@{filename}"))
     };
 
@@ -1129,7 +1094,7 @@ fn call_load_reader(state: &mut LuaState, func_val: Val) -> Result<Option<Vec<u8
                 Ok(Some(chunk))
             }
         }
-        _ => Err(simple_error(
+        _ => Err(runtime_error(
             "reader function must return a string".to_string(),
         )),
     }
@@ -1612,13 +1577,13 @@ fn set_func_env(
     new_env: crate::vm::gc::arena::GcRef<Table>,
 ) -> LuaResult<()> {
     let Val::Function(closure_ref) = func_val else {
-        return Err(simple_error(
+        return Err(runtime_error(
             "'setfenv' cannot change environment of given object".to_string(),
         ));
     };
 
     let cl = state.gc.closures.get_mut(closure_ref).ok_or_else(|| {
-        simple_error("'setfenv' cannot change environment of given object".to_string())
+        runtime_error("'setfenv' cannot change environment of given object".to_string())
     })?;
 
     match cl {
@@ -1626,7 +1591,7 @@ fn set_func_env(
             lua_cl.env = new_env;
             Ok(())
         }
-        crate::vm::closure::Closure::Rust(_) => Err(simple_error(
+        crate::vm::closure::Closure::Rust(_) => Err(runtime_error(
             "'setfenv' cannot change environment of given object".to_string(),
         )),
     }

@@ -7,7 +7,9 @@
 
 use std::fmt::Write as _;
 
-use crate::error::{LuaError, LuaResult, RuntimeError};
+use super::{arg, bad_argument, nargs};
+use crate::error::{LuaResult, runtime_error};
+
 use crate::vm::callinfo::CallInfo;
 use crate::vm::closure::Closure;
 use crate::vm::debug_info;
@@ -19,37 +21,6 @@ use crate::vm::value::Val;
 // ---------------------------------------------------------------------------
 // Helpers (same pattern as os.rs / base.rs)
 // ---------------------------------------------------------------------------
-
-#[inline]
-fn nargs(state: &LuaState) -> usize {
-    state.top.saturating_sub(state.base)
-}
-
-#[inline]
-fn arg(state: &LuaState, n: usize) -> Val {
-    let idx = state.base + n;
-    if idx < state.top {
-        state.stack_get(idx)
-    } else {
-        Val::Nil
-    }
-}
-
-fn bad_argument(name: &str, n: usize, msg: &str) -> LuaError {
-    LuaError::Runtime(RuntimeError {
-        message: format!("bad argument #{n} to '{name}' ({msg})"),
-        level: 0,
-        traceback: vec![],
-    })
-}
-
-fn simple_error(msg: String) -> LuaError {
-    LuaError::Runtime(RuntimeError {
-        message: msg,
-        level: 0,
-        traceback: vec![],
-    })
-}
 
 /// Returns the thread-offset: 1 if arg(0) is a Thread, else 0.
 fn get_thread_offset(state: &LuaState) -> usize {
@@ -437,7 +408,7 @@ pub fn db_setmetatable(state: &mut LuaState) -> LuaResult<u32> {
                 .gc
                 .tables
                 .get_mut(r)
-                .ok_or_else(|| simple_error("table not found".into()))?;
+                .ok_or_else(|| runtime_error("table not found"))?;
             t.set_metatable(mt_ref);
         }
         Val::Userdata(r) => {
@@ -445,7 +416,7 @@ pub fn db_setmetatable(state: &mut LuaState) -> LuaResult<u32> {
                 .gc
                 .userdata
                 .get_mut(r)
-                .ok_or_else(|| simple_error("userdata not found".into()))?;
+                .ok_or_else(|| runtime_error("userdata not found"))?;
             ud.set_metatable(mt_ref);
         }
         _ => {
@@ -509,7 +480,7 @@ pub fn db_setfenv(state: &mut LuaState) -> LuaResult<u32> {
     match obj {
         Val::Function(r) => {
             let cl = state.gc.closures.get_mut(r).ok_or_else(|| {
-                simple_error("'setfenv' cannot change environment of given object".into())
+                runtime_error("'setfenv' cannot change environment of given object")
             })?;
             match cl {
                 Closure::Lua(lcl) => lcl.env = new_env,
@@ -518,7 +489,7 @@ pub fn db_setfenv(state: &mut LuaState) -> LuaResult<u32> {
         }
         Val::Userdata(r) => {
             let ud = state.gc.userdata.get_mut(r).ok_or_else(|| {
-                simple_error("'setfenv' cannot change environment of given object".into())
+                runtime_error("'setfenv' cannot change environment of given object")
             })?;
             ud.set_env(Some(new_env));
         }
@@ -530,14 +501,14 @@ pub fn db_setfenv(state: &mut LuaState) -> LuaResult<u32> {
             } else if let Some(thread) = state.gc.threads.get_mut(r) {
                 thread.global = new_env;
             } else {
-                return Err(simple_error(
-                    "'setfenv' cannot change environment of given object".into(),
+                return Err(runtime_error(
+                    "'setfenv' cannot change environment of given object",
                 ));
             }
         }
         _ => {
-            return Err(simple_error(
-                "'setfenv' cannot change environment of given object".into(),
+            return Err(runtime_error(
+                "'setfenv' cannot change environment of given object",
             ));
         }
     }
@@ -771,7 +742,7 @@ pub fn db_getinfo(state: &mut LuaState) -> LuaResult<u32> {
                     .gc
                     .tables
                     .get_mut(lines_table)
-                    .ok_or_else(|| simple_error("lines table not found".into()))?;
+                    .ok_or_else(|| runtime_error("lines table not found"))?;
                 lt.raw_set(
                     Val::Num(f64::from(line)),
                     Val::Bool(true),
@@ -831,7 +802,7 @@ fn set_table_str(
         .gc
         .tables
         .get_mut(table_ref)
-        .ok_or_else(|| simple_error("table not found".into()))?;
+        .ok_or_else(|| runtime_error("table not found"))?;
     t.raw_set(Val::Str(k), Val::Str(v), &state.gc.string_arena)?;
     Ok(())
 }
@@ -848,7 +819,7 @@ fn set_table_int(
         .gc
         .tables
         .get_mut(table_ref)
-        .ok_or_else(|| simple_error("table not found".into()))?;
+        .ok_or_else(|| runtime_error("table not found"))?;
     t.raw_set(Val::Str(k), Val::Num(value as f64), &state.gc.string_arena)?;
     Ok(())
 }
@@ -865,7 +836,7 @@ fn set_table_val(
         .gc
         .tables
         .get_mut(table_ref)
-        .ok_or_else(|| simple_error("table not found".into()))?;
+        .ok_or_else(|| runtime_error("table not found"))?;
     t.raw_set(Val::Str(k), value, &state.gc.string_arena)?;
     Ok(())
 }
@@ -1139,7 +1110,7 @@ pub fn db_getupvalue(state: &mut LuaState) -> LuaResult<u32> {
         .gc
         .closures
         .get(cl_ref)
-        .ok_or_else(|| simple_error("closure not found".into()))?;
+        .ok_or_else(|| runtime_error("closure not found"))?;
 
     match cl {
         Closure::Lua(lcl) => {
@@ -1190,10 +1161,10 @@ pub fn db_setupvalue(state: &mut LuaState) -> LuaResult<u32> {
             .gc
             .closures
             .get(cl_ref)
-            .ok_or_else(|| simple_error("closure not found".into()))?;
+            .ok_or_else(|| runtime_error("closure not found"))?;
         let lcl = cl
             .as_lua()
-            .ok_or_else(|| simple_error("expected Lua closure".into()))?;
+            .ok_or_else(|| runtime_error("expected Lua closure"))?;
         if n < 1 || n > lcl.upvalues.len() {
             return Ok(0);
         }

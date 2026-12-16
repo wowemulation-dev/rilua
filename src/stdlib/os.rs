@@ -2,7 +2,9 @@
 //!
 //! Reference: `loslib.c` in PUC-Rio Lua 5.1.1.
 
-use crate::error::{LuaError, LuaResult, RuntimeError};
+use super::{arg, nargs};
+use crate::error::{LuaResult, runtime_error};
+
 use crate::vm::gc::arena::GcRef;
 use crate::vm::state::LuaState;
 use crate::vm::table::Table;
@@ -16,29 +18,6 @@ use crate::platform::{
 // ---------------------------------------------------------------------------
 // Argument helpers (same pattern as other stdlib modules)
 // ---------------------------------------------------------------------------
-
-#[inline]
-fn nargs(state: &LuaState) -> usize {
-    state.top.saturating_sub(state.base)
-}
-
-#[inline]
-fn arg(state: &LuaState, n: usize) -> Val {
-    let idx = state.base + n;
-    if idx < state.top {
-        state.stack_get(idx)
-    } else {
-        Val::Nil
-    }
-}
-
-fn runtime_error(msg: String) -> LuaError {
-    LuaError::Runtime(RuntimeError {
-        message: msg,
-        level: 0,
-        traceback: vec![],
-    })
-}
 
 // ---------------------------------------------------------------------------
 // Return helpers
@@ -101,7 +80,7 @@ fn get_date_field(
         .gc
         .tables
         .get(table_ref)
-        .ok_or_else(|| runtime_error("table not found".into()))?;
+        .ok_or_else(|| runtime_error("table not found"))?;
     let val = table.get(key_val, &state.gc.string_arena);
     match val {
         Val::Num(n) =>
@@ -126,7 +105,7 @@ fn get_date_bool_field(state: &mut LuaState, table_ref: GcRef<Table>, key: &str)
         .gc
         .tables
         .get(table_ref)
-        .ok_or_else(|| runtime_error("table not found".into()))?;
+        .ok_or_else(|| runtime_error("table not found"))?;
     let val = table.get(key_val, &state.gc.string_arena);
     match val {
         Val::Bool(b) => Ok(i32::from(b)),
@@ -252,7 +231,7 @@ pub fn os_date(state: &mut LuaState) -> LuaResult<u32> {
     let n = unsafe { strftime(buf.as_mut_ptr(), buf.len(), fmt_c.as_ptr(), &raw const tm) };
 
     if n == 0 && !fmt.is_empty() {
-        return Err(runtime_error("'date' format too long".into()));
+        return Err(runtime_error("'date' format too long"));
     }
 
     let result_str = &buf[..n];
@@ -274,7 +253,7 @@ fn os_date_table(state: &mut LuaState, tm: &Tm) -> LuaResult<u32> {
             .gc
             .tables
             .get_mut(table)
-            .ok_or_else(|| runtime_error("date table not found".into()))?;
+            .ok_or_else(|| runtime_error("date table not found"))?;
         t.raw_set(k, v, &state.gc.string_arena)?;
         Ok(())
     };
@@ -296,7 +275,7 @@ fn os_date_table(state: &mut LuaState, tm: &Tm) -> LuaResult<u32> {
             .gc
             .tables
             .get_mut(table)
-            .ok_or_else(|| runtime_error("date table not found".into()))?;
+            .ok_or_else(|| runtime_error("date table not found"))?;
         t.raw_set(k, v, &state.gc.string_arena)?;
     }
 
@@ -454,8 +433,7 @@ pub fn os_rename(state: &mut LuaState) -> LuaResult<u32> {
 ///
 /// Uses POSIX `mkstemp` (or Windows `tmpnam`) to create a temporary filename.
 pub fn os_tmpname(state: &mut LuaState) -> LuaResult<u32> {
-    let name =
-        c_tmpname().ok_or_else(|| runtime_error("unable to generate a unique filename".into()))?;
+    let name = c_tmpname().ok_or_else(|| runtime_error("unable to generate a unique filename"))?;
     let s = state.gc.intern_string(&name);
     state.push(Val::Str(s));
     Ok(1)

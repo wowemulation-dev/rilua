@@ -11,25 +11,11 @@
 
 use crate::error::{LuaError, LuaResult, SyntaxError};
 
-use super::dump::{LUA_SIGNATURE, LUAC_HEADERSIZE, make_header};
+use super::dump::{
+    LUA_SIGNATURE, LUA_TBOOLEAN, LUA_TNIL, LUA_TNUMBER, LUA_TSTRING, LUAC_HEADERSIZE, make_header,
+};
 use super::proto::{LocalVar, Proto, ProtoRef};
 use super::value::Val;
-
-// ---------------------------------------------------------------------------
-// Constant type tags (matching lundump.c)
-// ---------------------------------------------------------------------------
-
-/// Constant type: nil.
-const LUA_TNIL: u8 = 0;
-
-/// Constant type: boolean.
-const LUA_TBOOLEAN: u8 = 1;
-
-/// Constant type: number (f64).
-const LUA_TNUMBER: u8 = 3;
-
-/// Constant type: string.
-const LUA_TSTRING: u8 = 4;
 
 // ---------------------------------------------------------------------------
 // LoadState

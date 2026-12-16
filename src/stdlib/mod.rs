@@ -13,7 +13,7 @@ pub mod testlib;
 
 use std::ops::{BitOr, BitOrAssign};
 
-use crate::error::{LuaError, LuaResult, RuntimeError};
+use crate::error::{LuaError, LuaResult, RuntimeError, runtime_error};
 use crate::vm::closure::{Closure, RustClosure, RustFn};
 use crate::vm::debug_info;
 use crate::vm::gc::arena::GcRef;
@@ -92,6 +92,36 @@ impl BitOrAssign for StdLib {
     fn bitor_assign(&mut self, rhs: Self) {
         self.0 |= rhs.0;
     }
+}
+
+// ---------------------------------------------------------------------------
+// Shared argument helpers (used by all library modules)
+// ---------------------------------------------------------------------------
+
+/// Number of arguments passed to the current function.
+#[inline]
+fn nargs(state: &LuaState) -> usize {
+    state.top.saturating_sub(state.base)
+}
+
+/// Gets argument at position `n` (0-indexed from first arg).
+///
+/// Returns `Val::Nil` if `n` is past the actual argument count.
+#[inline]
+fn arg(state: &LuaState, n: usize) -> Val {
+    let idx = state.base + n;
+    if idx < state.top {
+        state.stack_get(idx)
+    } else {
+        Val::Nil
+    }
+}
+
+/// Returns a "bad argument" error with the given function name.
+fn bad_argument(name: &str, n: usize, msg: &str) -> LuaError {
+    LuaError::Runtime(RuntimeError::new(format!(
+        "bad argument #{n} to '{name}' ({msg})"
+    )))
 }
 
 /// Registers all standard library functions into the global table.
@@ -242,13 +272,11 @@ fn open_math_lib(state: &mut LuaState) -> LuaResult<()> {
     // Constants: math.pi and math.huge.
     let pi_key = state.gc.intern_string(b"pi");
     let huge_key = state.gc.intern_string(b"huge");
-    let mt = state.gc.tables.get_mut(math_table).ok_or_else(|| {
-        LuaError::Runtime(RuntimeError {
-            message: "math table not found".into(),
-            level: 0,
-            traceback: vec![],
-        })
-    })?;
+    let mt = state
+        .gc
+        .tables
+        .get_mut(math_table)
+        .ok_or_else(|| runtime_error("math table not found"))?;
     mt.raw_set(
         Val::Str(pi_key),
         Val::Num(std::f64::consts::PI),
@@ -327,13 +355,11 @@ fn open_string_lib(state: &mut LuaState) -> LuaResult<()> {
     // This enables method syntax: ("hello"):upper() resolves via __index.
     let mt = state.gc.alloc_table(Table::new());
     let index_key = state.gc.intern_string(b"__index");
-    let mt_table = state.gc.tables.get_mut(mt).ok_or_else(|| {
-        LuaError::Runtime(RuntimeError {
-            message: "string metatable not found".into(),
-            level: 0,
-            traceback: vec![],
-        })
-    })?;
+    let mt_table = state
+        .gc
+        .tables
+        .get_mut(mt)
+        .ok_or_else(|| runtime_error("string metatable not found"))?;
     mt_table.raw_set(
         Val::Str(index_key),
         Val::Table(string_table),
@@ -407,13 +433,11 @@ fn register_global_val(state: &mut LuaState, name: &str, val: Val) -> LuaResult<
     let key_ref = state.gc.intern_string(name.as_bytes());
     let key = Val::Str(key_ref);
     let global = state.global;
-    let table = state.gc.tables.get_mut(global).ok_or_else(|| {
-        LuaError::Runtime(RuntimeError {
-            message: "global table not found".into(),
-            level: 0,
-            traceback: vec![],
-        })
-    })?;
+    let table = state
+        .gc
+        .tables
+        .get_mut(global)
+        .ok_or_else(|| runtime_error("global table not found"))?;
     table.raw_set(key, val, &state.gc.string_arena)?;
     Ok(())
 }
@@ -464,13 +488,11 @@ fn register_table_fn(
     let key = Val::Str(key_ref);
     let val = Val::Function(closure_ref);
 
-    let table = state.gc.tables.get_mut(table_ref).ok_or_else(|| {
-        LuaError::Runtime(RuntimeError {
-            message: "table not found for function registration".into(),
-            level: 0,
-            traceback: vec![],
-        })
-    })?;
+    let table = state
+        .gc
+        .tables
+        .get_mut(table_ref)
+        .ok_or_else(|| runtime_error("table not found for function registration"))?;
     table.raw_set(key, val, &state.gc.string_arena)?;
 
     Ok(())
@@ -496,13 +518,11 @@ pub fn new_metatable(state: &mut LuaState, name: &str) -> LuaResult<GcRef<Table>
     let mt = state.gc.alloc_table(Table::new());
     let key_ref = state.gc.intern_string(name.as_bytes());
     let registry = state.registry;
-    let reg_table = state.gc.tables.get_mut(registry).ok_or_else(|| {
-        LuaError::Runtime(RuntimeError {
-            message: "registry not found".into(),
-            level: 0,
-            traceback: vec![],
-        })
-    })?;
+    let reg_table = state
+        .gc
+        .tables
+        .get_mut(registry)
+        .ok_or_else(|| runtime_error("registry not found"))?;
     reg_table.raw_set(Val::Str(key_ref), Val::Table(mt), &state.gc.string_arena)?;
     Ok(mt)
 }
@@ -551,11 +571,7 @@ pub fn arg_error(state: &LuaState, narg: usize, msg: &str) -> LuaError {
         }
     };
 
-    LuaError::Runtime(RuntimeError {
-        message,
-        level: 0,
-        traceback: vec![],
-    })
+    runtime_error(message)
 }
 
 /// Formats a type mismatch error with "no value" for missing arguments.

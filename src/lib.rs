@@ -45,6 +45,10 @@ pub use vm::proto::ProtoRef;
 pub use vm::state::ThreadStatus;
 pub use vm::value::Val;
 
+/// Lua version banner string, printed by the `lua` and `luac` command-line
+/// tools. Matches PUC-Rio `LUA_RELEASE` + `LUA_COPYRIGHT`.
+pub const LUA_VERSION: &str = "Lua 5.1.1  Copyright (C) 1994-2006 Lua.org, PUC-Rio";
+
 use vm::callinfo::LUA_MULTRET;
 use vm::closure::{Closure, LuaClosure};
 use vm::execute::{CallResult, execute};
@@ -194,13 +198,8 @@ impl Lua {
     ///
     /// The chunk name is set to `@<path>` following PUC-Rio convention.
     pub fn exec_file(&mut self, path: &str) -> LuaResult<()> {
-        let source = std::fs::read(path).map_err(|e| {
-            LuaError::Runtime(RuntimeError {
-                message: format!("cannot open {path}: {e}"),
-                level: 0,
-                traceback: vec![],
-            })
-        })?;
+        let source =
+            std::fs::read(path).map_err(|e| runtime_error(format!("cannot open {path}: {e}")))?;
         let name = format!("@{path}");
         self.exec_bytes(&source, &name)
     }
@@ -309,11 +308,7 @@ impl Lua {
                 self.state.base = save_base;
                 self.state.ci = save_ci;
 
-                Err(LuaError::Runtime(RuntimeError {
-                    message: traceback,
-                    level: 0,
-                    traceback: vec![],
-                }))
+                Err(runtime_error(traceback))
             }
         }
     }
@@ -330,25 +325,16 @@ impl Lua {
     /// Lua scripts.
     pub fn load_file(&mut self, path: Option<&str>) -> LuaResult<Function> {
         let (source, name) = if let Some(p) = path {
-            let bytes = std::fs::read(p).map_err(|e| {
-                LuaError::Runtime(RuntimeError {
-                    message: format!("cannot open {p}: {e}"),
-                    level: 0,
-                    traceback: vec![],
-                })
-            })?;
+            let bytes =
+                std::fs::read(p).map_err(|e| runtime_error(format!("cannot open {p}: {e}")))?;
             let name = format!("@{p}");
             (bytes, name)
         } else {
             use std::io::Read;
             let mut bytes = Vec::new();
-            std::io::stdin().read_to_end(&mut bytes).map_err(|e| {
-                LuaError::Runtime(RuntimeError {
-                    message: format!("cannot read stdin: {e}"),
-                    level: 0,
-                    traceback: vec![],
-                })
-            })?;
+            std::io::stdin()
+                .read_to_end(&mut bytes)
+                .map_err(|e| runtime_error(format!("cannot read stdin: {e}")))?;
             (bytes, "=stdin".to_string())
         };
         self.load_bytes(&source, &name)

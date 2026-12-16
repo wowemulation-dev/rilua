@@ -24,6 +24,11 @@ and this project adheres to
   with PUC-Rio
 - *(performance)* re-establish the perf baseline under PGO: 1338 →
   1168 ms
+- *(stdlib)* deduplicate error helpers and inline error literals: 32
+  duplicated helper fns consolidated into `stdlib/mod.rs` and the
+  canonical `runtime_error()` / `RuntimeError::new()` constructors;
+  `LUA_T` dump tags and the CLI version banner deduplicated
+- *(build)* regenerate the PGO profile for the new source state
 
 ### Documentation
 

@@ -11,12 +11,10 @@ use std::env;
 use std::io::Read;
 use std::process;
 
+use rilua::LUA_VERSION;
 use rilua::compiler;
 use rilua::vm::listing;
 use rilua::vm::proto::{Proto, ProtoRef};
-
-/// Version string matching PUC-Rio format.
-const VERSION: &str = "Lua 5.1.1  Copyright (C) 1994-2006 Lua.org, PUC-Rio";
 
 /// Program name for error messages.
 const PROGNAME: &str = "riluac";
@@ -116,7 +114,7 @@ fn do_args() -> Args {
 
     // Print version if requested (always after parsing all args).
     if version_seen {
-        println!("{VERSION}");
+        println!("{LUA_VERSION}");
     }
 
     // If no files and no listing/parse-only, show usage.

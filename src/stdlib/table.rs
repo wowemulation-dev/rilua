@@ -2,7 +2,9 @@
 //!
 //! Reference: `ltablib.c` in PUC-Rio Lua 5.1.1.
 
-use crate::error::{LuaError, LuaResult, RuntimeError};
+use super::{arg, bad_argument, nargs};
+use crate::error::{LuaResult, runtime_error};
+
 use crate::vm::gc::arena::GcRef;
 use crate::vm::metatable::{TMS, gettmbyobj, val_raw_equal};
 use crate::vm::state::LuaState;
@@ -12,37 +14,6 @@ use crate::vm::value::Val;
 // ---------------------------------------------------------------------------
 // Argument helpers (same pattern as string.rs / base.rs)
 // ---------------------------------------------------------------------------
-
-#[inline]
-fn nargs(state: &LuaState) -> usize {
-    state.top.saturating_sub(state.base)
-}
-
-#[inline]
-fn arg(state: &LuaState, n: usize) -> Val {
-    let idx = state.base + n;
-    if idx < state.top {
-        state.stack_get(idx)
-    } else {
-        Val::Nil
-    }
-}
-
-fn bad_argument(name: &str, n: usize, msg: &str) -> LuaError {
-    LuaError::Runtime(RuntimeError {
-        message: format!("bad argument #{n} to '{name}' ({msg})"),
-        level: 0,
-        traceback: vec![],
-    })
-}
-
-fn simple_error(msg: String) -> LuaError {
-    LuaError::Runtime(RuntimeError {
-        message: msg,
-        level: 0,
-        traceback: vec![],
-    })
-}
 
 /// Validates that argument `n` (0-indexed) is a table and returns its `GcRef`.
 fn check_table(state: &LuaState, name: &str, n: usize) -> LuaResult<GcRef<Table>> {
@@ -72,7 +43,7 @@ fn set_raw(state: &mut LuaState, tref: GcRef<Table>, idx: i64, val: Val) -> LuaR
         .gc
         .tables
         .get_mut(tref)
-        .ok_or_else(|| simple_error("table not found".into()))?;
+        .ok_or_else(|| runtime_error("table not found"))?;
     #[allow(clippy::cast_precision_loss)]
     t.raw_set(Val::Num(idx as f64), val, strings)
 }
@@ -105,7 +76,7 @@ pub fn tab_getn(state: &mut LuaState) -> LuaResult<u32> {
 
 pub fn tab_setn(state: &mut LuaState) -> LuaResult<u32> {
     check_table(state, "setn", 0)?;
-    Err(simple_error("'setn' is obsolete".into()))
+    Err(runtime_error("'setn' is obsolete"))
 }
 
 // ---------------------------------------------------------------------------
@@ -124,7 +95,7 @@ pub fn tab_maxn(state: &mut LuaState) -> LuaResult<u32> {
                 .gc
                 .tables
                 .get(tref)
-                .ok_or_else(|| simple_error("table not found".into()))?;
+                .ok_or_else(|| runtime_error("table not found"))?;
             t.next(key, &state.gc.string_arena)?
         };
         match next {
@@ -250,7 +221,7 @@ pub fn tab_insert(state: &mut LuaState) -> LuaResult<u32> {
             set_raw(state, tref, pos, value)?;
         }
         _ => {
-            return Err(simple_error("wrong number of arguments to 'insert'".into()));
+            return Err(runtime_error("wrong number of arguments to 'insert'"));
         }
     }
     // Write barrier: table was mutated.
@@ -318,7 +289,7 @@ pub fn tab_foreach(state: &mut LuaState) -> LuaResult<u32> {
                 .gc
                 .tables
                 .get(tref)
-                .ok_or_else(|| simple_error("table not found".into()))?;
+                .ok_or_else(|| runtime_error("table not found"))?;
             t.next(key, &state.gc.string_arena)?
         };
         let Some((k, v)) = next else { break };
@@ -493,7 +464,7 @@ fn default_less_than(state: &mut LuaState, a: Val, b: Val) -> LuaResult<bool> {
                     // Both must have the same __lt metamethod.
                     if !val_raw_equal(tm_val_a, tm_val_b, &state.gc.tables, &state.gc.string_arena)
                     {
-                        return Err(simple_error(format!(
+                        return Err(runtime_error(format!(
                             "attempt to compare two {} values",
                             a.type_name()
                         )));
@@ -512,7 +483,7 @@ fn default_less_than(state: &mut LuaState, a: Val, b: Val) -> LuaResult<bool> {
                     state.top = call_base;
                     Ok(result.is_truthy())
                 }
-                _ => Err(simple_error(format!(
+                _ => Err(runtime_error(format!(
                     "attempt to compare two {} values",
                     a.type_name()
                 ))),
@@ -580,7 +551,7 @@ fn auxsort(
             i += 1;
             while sort_comp(state, get_raw(state, tref, i), pivot, comp)? {
                 if i > u {
-                    return Err(simple_error("invalid order function for sorting".into()));
+                    return Err(runtime_error("invalid order function for sorting"));
                 }
                 i += 1;
             }
@@ -588,7 +559,7 @@ fn auxsort(
             j -= 1;
             while sort_comp(state, pivot, get_raw(state, tref, j), comp)? {
                 if j < l {
-                    return Err(simple_error("invalid order function for sorting".into()));
+                    return Err(runtime_error("invalid order function for sorting"));
                 }
                 j -= 1;
             }

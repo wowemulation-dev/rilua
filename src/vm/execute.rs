@@ -159,11 +159,7 @@ fn runtime_error(proto: &Proto, pc: usize, message: &str) -> LuaError {
         0
     };
     let source = chunkid(&proto.source);
-    LuaError::Runtime(RuntimeError {
-        message: format!("{source}:{line}: {message}"),
-        level: 0,
-        traceback: vec![],
-    })
+    LuaError::Runtime(RuntimeError::new(format!("{source}:{line}: {message}")))
 }
 
 /// Type error with variable name resolution.
@@ -297,11 +293,9 @@ impl LuaState {
             }
             if self.call_depth == MAXCCALLS {
                 let where_prefix = get_where(self, 0);
-                return Err(LuaError::Runtime(RuntimeError {
-                    message: format!("{where_prefix}stack overflow"),
-                    level: 0,
-                    traceback: vec![],
-                }));
+                return Err(LuaError::Runtime(RuntimeError::new(format!(
+                    "{where_prefix}stack overflow"
+                ))));
             }
         }
         Ok(())
@@ -411,11 +405,9 @@ impl LuaState {
             // error handlers, but throw a recoverable error.
             self.ci_overflow = true;
             let where_prefix = get_where(self, 0);
-            return Err(LuaError::Runtime(RuntimeError {
-                message: format!("{where_prefix}stack overflow"),
-                level: 0,
-                traceback: vec![],
-            }));
+            return Err(LuaError::Runtime(RuntimeError::new(format!(
+                "{where_prefix}stack overflow"
+            ))));
         }
 
         let func_val = self.stack_get(func_idx);
@@ -453,21 +445,16 @@ impl LuaState {
                             let reg = func_idx - ci.base;
                             type_error(self, &lcl.proto, ci.saved_pc, ci.base, reg, "call")
                         } else {
-                            LuaError::Runtime(RuntimeError {
-                                message: format!(
-                                    "attempt to call a {} value",
-                                    func_val.type_name()
-                                ),
-                                level: 0,
-                                traceback: vec![],
-                            })
+                            LuaError::Runtime(RuntimeError::new(format!(
+                                "attempt to call a {} value",
+                                func_val.type_name()
+                            )))
                         }
                     } else {
-                        LuaError::Runtime(RuntimeError {
-                            message: format!("attempt to call a {} value", func_val.type_name()),
-                            level: 0,
-                            traceback: vec![],
-                        })
+                        LuaError::Runtime(RuntimeError::new(format!(
+                            "attempt to call a {} value",
+                            func_val.type_name()
+                        )))
                     };
                     return Err(err);
                 }
@@ -810,11 +797,7 @@ impl LuaState {
 
 /// Simple runtime error without source location.
 fn runtime_error_simple(message: &str) -> LuaError {
-    LuaError::Runtime(RuntimeError {
-        message: message.to_string(),
-        level: 0,
-        traceback: vec![],
-    })
+    LuaError::Runtime(RuntimeError::new(message))
 }
 
 use crate::error::chunkid;

@@ -670,11 +670,7 @@ impl LuaState {
             Some((_, ref name)) => format!("bad argument #{narg} to '{name}' ({msg})"),
             None => format!("bad argument #{narg} to '?' ({msg})"),
         };
-        crate::error::LuaError::Runtime(crate::error::RuntimeError {
-            message,
-            level: 0,
-            traceback: vec![],
-        })
+        crate::error::runtime_error(message)
     }
 
     /// Builds a type-mismatch error for argument `narg` (1-based), formatted
@@ -815,13 +811,7 @@ impl LuaState {
                 return Ok(Val::Nil);
             }
         }
-        Err(crate::error::LuaError::Runtime(
-            crate::error::RuntimeError {
-                message: "loop in gettable".into(),
-                level: 0,
-                traceback: vec![],
-            },
-        ))
+        Err(crate::error::runtime_error("loop in gettable"))
     }
 
     /// Metamethod-aware table set: `t[key] = value` with `__newindex` chain.
@@ -841,26 +831,20 @@ impl LuaState {
                     .get(table_ref)
                     .map_or(Val::Nil, |tbl| tbl.get(key, &self.gc.string_arena));
                 if !existing.is_nil() {
-                    let table = self.gc.tables.get_mut(table_ref).ok_or_else(|| {
-                        crate::error::LuaError::Runtime(crate::error::RuntimeError {
-                            message: "invalid table reference".into(),
-                            level: 0,
-                            traceback: vec![],
-                        })
-                    })?;
+                    let table =
+                        self.gc.tables.get_mut(table_ref).ok_or_else(|| {
+                            crate::error::runtime_error("invalid table reference")
+                        })?;
                     table.raw_set(key, value, &self.gc.string_arena)?;
                     self.gc.barrier_back(table_ref);
                     return Ok(());
                 }
                 // Check __newindex metamethod.
                 let tm = {
-                    let table = self.gc.tables.get(table_ref).ok_or_else(|| {
-                        crate::error::LuaError::Runtime(crate::error::RuntimeError {
-                            message: "invalid table reference".into(),
-                            level: 0,
-                            traceback: vec![],
-                        })
-                    })?;
+                    let table =
+                        self.gc.tables.get(table_ref).ok_or_else(|| {
+                            crate::error::runtime_error("invalid table reference")
+                        })?;
                     let mt = table.metatable();
                     match mt {
                         Some(mt_ref) => {
@@ -879,11 +863,7 @@ impl LuaState {
                 match tm {
                     None => {
                         let table = self.gc.tables.get_mut(table_ref).ok_or_else(|| {
-                            crate::error::LuaError::Runtime(crate::error::RuntimeError {
-                                message: "invalid table reference".into(),
-                                level: 0,
-                                traceback: vec![],
-                            })
+                            crate::error::runtime_error("invalid table reference")
                         })?;
                         table.raw_set(key, value, &self.gc.string_arena)?;
                         self.gc.barrier_back(table_ref);
@@ -917,16 +897,10 @@ impl LuaState {
                 );
                 match tm {
                     None => {
-                        return Err(crate::error::LuaError::Runtime(
-                            crate::error::RuntimeError {
-                                message: format!(
-                                    "attempt to index a {} value",
-                                    current.type_name()
-                                ),
-                                level: 0,
-                                traceback: vec![],
-                            },
-                        ));
+                        return Err(crate::error::runtime_error(format!(
+                            "attempt to index a {} value",
+                            current.type_name()
+                        )));
                     }
                     Some(tm_val) if matches!(tm_val, Val::Function(_)) => {
                         let call_base = self.top;
@@ -945,13 +919,7 @@ impl LuaState {
                 }
             }
         }
-        Err(crate::error::LuaError::Runtime(
-            crate::error::RuntimeError {
-                message: "loop in settable".into(),
-                level: 0,
-                traceback: vec![],
-            },
-        ))
+        Err(crate::error::runtime_error("loop in settable"))
     }
 
     /// API-level less-than comparison with metamethod support.
@@ -1109,13 +1077,9 @@ impl LuaState {
                     } else {
                         lhs.type_name()
                     };
-                    return Err(crate::error::LuaError::Runtime(
-                        crate::error::RuntimeError {
-                            message: format!("attempt to concatenate a {type_name} value"),
-                            level: 0,
-                            traceback: vec![],
-                        },
-                    ));
+                    return Err(crate::error::runtime_error(format!(
+                        "attempt to concatenate a {type_name} value"
+                    )));
                 }
                 total -= 1;
             } else {
@@ -1164,15 +1128,11 @@ impl LuaState {
     /// Generate a comparison error (no proto/pc context).
     #[allow(clippy::unused_self)]
     fn compare_error(&self, a: Val, b: Val) -> crate::error::LuaError {
-        crate::error::LuaError::Runtime(crate::error::RuntimeError {
-            message: format!(
-                "attempt to compare {} with {}",
-                a.type_name(),
-                b.type_name()
-            ),
-            level: 0,
-            traceback: vec![],
-        })
+        crate::error::runtime_error(format!(
+            "attempt to compare {} with {}",
+            a.type_name(),
+            b.type_name()
+        ))
     }
 
     /// Try an order metamethod without proto/pc context.

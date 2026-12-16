@@ -1281,11 +1281,7 @@ mod tests {
     #[test]
     fn reader_error_propagates() {
         let reader = move || -> Result<Option<Vec<u8>>, LuaError> {
-            Err(LuaError::Runtime(crate::error::RuntimeError {
-                message: "reader failed".to_string(),
-                level: 0,
-                traceback: vec![],
-            }))
+            Err(crate::error::runtime_error("reader failed".to_string()))
         };
         let mut lexer = Lexer::from_reader(Vec::new(), reader, "test");
         let result = lexer.next();

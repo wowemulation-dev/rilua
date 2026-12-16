@@ -2,7 +2,9 @@
 //!
 //! Reference: `lmathlib.c` in PUC-Rio Lua 5.1.1.
 
-use crate::error::{LuaError, LuaResult, RuntimeError};
+use super::nargs;
+use crate::error::{LuaResult, runtime_error};
+
 use crate::vm::state::LuaState;
 use crate::vm::value::Val;
 
@@ -19,11 +21,6 @@ const RAND_MAX: u64 = 0x7FFF_FFFF;
 // ---------------------------------------------------------------------------
 // Argument helpers
 // ---------------------------------------------------------------------------
-
-#[inline]
-fn nargs(state: &LuaState) -> usize {
-    state.top.saturating_sub(state.base)
-}
 
 // ---------------------------------------------------------------------------
 // Return helpers
@@ -284,11 +281,7 @@ pub fn math_random(state: &mut LuaState) -> LuaResult<u32> {
             let result = (r * (u - l + 1) as f64).floor() + l as f64;
             push_num(state, result)
         }
-        _ => Err(LuaError::Runtime(RuntimeError {
-            message: "wrong number of arguments".into(),
-            level: 0,
-            traceback: vec![],
-        })),
+        _ => Err(runtime_error("wrong number of arguments")),
     }
 }
 

@@ -31,7 +31,7 @@
 //! - `T.totalmem([limit])` - get/set memory limit
 
 use crate::compiler::codegen::int2fb;
-use crate::error::{LuaError, LuaResult, RuntimeError};
+use crate::error::{LuaError, LuaResult, runtime_error};
 use crate::vm::closure::{Closure, RustClosure};
 use crate::vm::execute::fb2int;
 use crate::vm::gc::arena::GcRef;
@@ -46,14 +46,6 @@ use super::{arg_error, type_error};
 // =========================================================================
 // Helper: create a runtime error without proto/pc context
 // =========================================================================
-
-fn rt_error(msg: &str) -> LuaError {
-    LuaError::Runtime(RuntimeError {
-        message: msg.into(),
-        level: 0,
-        traceback: vec![],
-    })
-}
 
 // =========================================================================
 // T.testC mini-interpreter
@@ -72,7 +64,7 @@ fn rt_error(msg: &str) -> LuaError {
 /// Matches PUC-Rio's `runC` from `ltests.c`.
 pub fn t_testc(state: &mut LuaState) -> LuaResult<u32> {
     if state.base >= state.top {
-        return Err(rt_error("testC: missing program string"));
+        return Err(runtime_error("testC: missing program string"));
     }
 
     // Check if first arg is a remote state (userdata).
@@ -261,8 +253,8 @@ fn get_string(state: &LuaState, pos: usize) -> LuaResult<String> {
             .string_arena
             .get(r)
             .map(|s| String::from_utf8_lossy(s.data()).to_string())
-            .ok_or_else(|| rt_error("invalid string")),
-        _ => Err(rt_error("string expected")),
+            .ok_or_else(|| runtime_error("invalid string")),
+        _ => Err(runtime_error("string expected")),
     }
 }
 
@@ -274,8 +266,8 @@ fn get_string_bytes(state: &LuaState, pos: usize) -> LuaResult<Vec<u8>> {
             .string_arena
             .get(r)
             .map(|s| s.data().to_vec())
-            .ok_or_else(|| rt_error("invalid string")),
-        _ => Err(rt_error("string expected")),
+            .ok_or_else(|| runtime_error("invalid string")),
+        _ => Err(runtime_error("string expected")),
     }
 }
 
@@ -759,13 +751,13 @@ fn run_testc_program(
                 let key = state.pop();
                 let table_val = state.stack_get(state.top - 1);
                 let Val::Table(table_ref) = table_val else {
-                    return Err(rt_error("table expected for next"));
+                    return Err(runtime_error("table expected for next"));
                 };
                 let result = state
                     .gc
                     .tables
                     .get(table_ref)
-                    .ok_or_else(|| rt_error("invalid table"))?
+                    .ok_or_else(|| runtime_error("invalid table"))?
                     .next(key, &state.gc.string_arena)?;
                 if let Some((k, v)) = result {
                     state.push(k);
@@ -1029,7 +1021,7 @@ fn run_testc_program(
             }
 
             _ => {
-                return Err(rt_error(&format!("unknown testC instruction: {cmd}")));
+                return Err(runtime_error(format!("unknown testC instruction: {cmd}")));
             }
         }
     }
@@ -1042,7 +1034,9 @@ fn run_testc_program(
 fn testc_remote(state: &mut LuaState, ud_ref: GcRef<Userdata>) -> LuaResult<u32> {
     // Get the program string (second argument).
     if state.base + 1 >= state.top {
-        return Err(rt_error("testC: missing program string for remote state"));
+        return Err(runtime_error(
+            "testC: missing program string for remote state",
+        ));
     }
     let prog = get_string(state, state.base + 1)?;
 
@@ -1053,7 +1047,7 @@ fn testc_remote(state: &mut LuaState, ud_ref: GcRef<Userdata>) -> LuaResult<u32>
         .get(ud_ref)
         .and_then(|ud| ud.downcast_ref::<RemoteState>())
         .map(|rs| rs.ptr)
-        .ok_or_else(|| rt_error("testC: invalid remote state"))?;
+        .ok_or_else(|| runtime_error("testC: invalid remote state"))?;
 
     // Safety: we trust that the pointer is valid (created by T.newstate).
     #[allow(unsafe_code)]
@@ -1556,11 +1550,11 @@ pub fn t_newstate(state: &mut LuaState) -> LuaResult<u32> {
 /// Closes a state created by `T.newstate`.
 pub fn t_closestate(state: &mut LuaState) -> LuaResult<u32> {
     if state.base >= state.top {
-        return Err(rt_error("closestate: missing state argument"));
+        return Err(runtime_error("closestate: missing state argument"));
     }
     let val = state.stack_get(state.base);
     let Val::Userdata(ud_ref) = val else {
-        return Err(rt_error("closestate: userdata expected"));
+        return Err(runtime_error("closestate: userdata expected"));
     };
     let ptr = state
         .gc
@@ -1568,7 +1562,7 @@ pub fn t_closestate(state: &mut LuaState) -> LuaResult<u32> {
         .get(ud_ref)
         .and_then(|ud| ud.downcast_ref::<RemoteState>())
         .map(|rs| rs.ptr)
-        .ok_or_else(|| rt_error("closestate: invalid remote state"))?;
+        .ok_or_else(|| runtime_error("closestate: invalid remote state"))?;
 
     // Safety: we created this pointer in t_newstate.
     #[allow(unsafe_code)]
@@ -1581,12 +1575,12 @@ pub fn t_closestate(state: &mut LuaState) -> LuaResult<u32> {
 /// Executes code in a remote state and returns results as strings.
 pub fn t_doremote(state: &mut LuaState) -> LuaResult<u32> {
     if state.base + 1 >= state.top {
-        return Err(rt_error("doremote: missing arguments"));
+        return Err(runtime_error("doremote: missing arguments"));
     }
 
     let ud_val = state.stack_get(state.base);
     let Val::Userdata(ud_ref) = ud_val else {
-        return Err(rt_error("doremote: userdata expected"));
+        return Err(runtime_error("doremote: userdata expected"));
     };
 
     let code = get_string_bytes(state, state.base + 1)?;
@@ -1597,7 +1591,7 @@ pub fn t_doremote(state: &mut LuaState) -> LuaResult<u32> {
         .get(ud_ref)
         .and_then(|ud| ud.downcast_ref::<RemoteState>())
         .map(|rs| rs.ptr)
-        .ok_or_else(|| rt_error("doremote: invalid remote state"))?;
+        .ok_or_else(|| runtime_error("doremote: invalid remote state"))?;
 
     // Safety: pointer created by t_newstate.
     #[allow(unsafe_code)]
@@ -1679,12 +1673,12 @@ pub fn t_doremote(state: &mut LuaState) -> LuaResult<u32> {
 /// `dblibopen`, `packageopen`.
 pub fn t_loadlib(state: &mut LuaState) -> LuaResult<u32> {
     if state.base >= state.top {
-        return Err(rt_error("loadlib: missing state argument"));
+        return Err(runtime_error("loadlib: missing state argument"));
     }
 
     let ud_val = state.stack_get(state.base);
     let Val::Userdata(ud_ref) = ud_val else {
-        return Err(rt_error("loadlib: userdata expected"));
+        return Err(runtime_error("loadlib: userdata expected"));
     };
 
     let remote_ptr = state
@@ -1693,7 +1687,7 @@ pub fn t_loadlib(state: &mut LuaState) -> LuaResult<u32> {
         .get(ud_ref)
         .and_then(|ud| ud.downcast_ref::<RemoteState>())
         .map(|rs| rs.ptr)
-        .ok_or_else(|| rt_error("loadlib: invalid remote state"))?;
+        .ok_or_else(|| runtime_error("loadlib: invalid remote state"))?;
 
     #[allow(unsafe_code)]
     let remote = unsafe { &mut *remote_ptr };

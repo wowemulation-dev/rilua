@@ -6,7 +6,7 @@
 //! strings, `Option<T>`, and tuple arities up to 8.
 
 use crate::api::{LuaApi, LuaApiMut};
-use crate::error::{LuaError, LuaResult, RuntimeError};
+use crate::error::{LuaError, LuaResult, runtime_error};
 use crate::handles::{AnyUserData, Function, Table, Thread};
 use crate::vm::value::Val;
 
@@ -409,11 +409,7 @@ impl_tuple_multi!(0: A, 1: B, 2: C, 3: D, 4: E, 5: F, 6: G, 7: H);
 // ---------------------------------------------------------------------------
 
 fn conversion_error(expected: &str, got: &str) -> LuaError {
-    LuaError::Runtime(RuntimeError {
-        message: format!("{expected} expected, got {got}"),
-        level: 0,
-        traceback: vec![],
-    })
+    runtime_error(format!("{expected} expected, got {got}"))
 }
 
 // ---------------------------------------------------------------------------

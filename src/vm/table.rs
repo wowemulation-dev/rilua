@@ -18,7 +18,7 @@
 //! - **Integer-float equivalence**: `t[1]` and `t[1.0]` access the same
 //!   slot. A number qualifies as integer if `n as i64 as f64 == n`.
 
-use crate::error::{LuaError, LuaResult, RuntimeError};
+use crate::error::{LuaResult, runtime_error};
 
 use super::gc::arena::{Arena, GcRef};
 use super::gc::trace::Trace;
@@ -118,15 +118,6 @@ const MAXBITS: u8 = 26;
 
 /// Maximum array part size: `2^MAXBITS`.
 const MAXASIZE: usize = 1 << MAXBITS;
-
-/// Create a runtime error with the given message.
-fn runtime_error(msg: &str) -> LuaError {
-    LuaError::Runtime(RuntimeError {
-        message: msg.into(),
-        level: 0,
-        traceback: Vec::new(),
-    })
-}
 
 // ---------------------------------------------------------------------------
 // Table

@@ -2,36 +2,15 @@
 //!
 //! Reference: `lstrlib.c` in PUC-Rio Lua 5.1.1.
 
-use crate::error::{LuaError, LuaResult, RuntimeError};
+use super::{arg, bad_argument, nargs};
+use crate::error::{LuaResult, runtime_error};
+
 use crate::vm::state::LuaState;
 use crate::vm::value::Val;
 
 // ---------------------------------------------------------------------------
 // Argument helpers (same pattern as base.rs)
 // ---------------------------------------------------------------------------
-
-#[inline]
-fn nargs(state: &LuaState) -> usize {
-    state.top.saturating_sub(state.base)
-}
-
-#[inline]
-fn arg(state: &LuaState, n: usize) -> Val {
-    let idx = state.base + n;
-    if idx < state.top {
-        state.stack_get(idx)
-    } else {
-        Val::Nil
-    }
-}
-
-fn bad_argument(name: &str, n: usize, msg: &str) -> LuaError {
-    LuaError::Runtime(RuntimeError {
-        message: format!("bad argument #{n} to '{name}' ({msg})"),
-        level: 0,
-        traceback: vec![],
-    })
-}
 
 /// Relative string position: negative means back from end.
 /// PUC-Rio's `posrelat`.
@@ -150,11 +129,7 @@ pub fn str_rep(state: &mut LuaState) -> LuaResult<u32> {
     } else {
         let total = s.len().saturating_mul(n as usize);
         if total > MAX_STRING_SIZE {
-            return Err(LuaError::Runtime(crate::RuntimeError {
-                message: "string length overflow".to_string(),
-                level: 0,
-                traceback: vec![],
-            }));
+            return Err(runtime_error("string length overflow"));
         }
         let mut buf = Vec::with_capacity(total);
         for _ in 0..n {
@@ -985,11 +960,7 @@ impl<'a> MatchState<'a> {
     fn match_(&mut self, src_pos: usize, pat_pos: usize) -> LuaResult<Option<usize>> {
         self.depth += 1;
         if self.depth > MAXCCALLS {
-            return Err(LuaError::Runtime(RuntimeError {
-                message: "pattern too complex".into(),
-                level: 0,
-                traceback: vec![],
-            }));
+            return Err(runtime_error("pattern too complex"));
         }
         let result = self.match_inner(src_pos, pat_pos);
         self.depth -= 1;
@@ -1256,11 +1227,7 @@ impl<'a> MatchState<'a> {
     /// Opens a new capture group.
     fn match_open_capture(&mut self, src_pos: usize, pat_pos: usize) -> LuaResult<Option<usize>> {
         if self.captures.len() >= LUA_MAXCAPTURES {
-            return Err(LuaError::Runtime(RuntimeError {
-                message: "too many captures".into(),
-                level: 0,
-                traceback: vec![],
-            }));
+            return Err(runtime_error("too many captures"));
         }
         let cap_idx = self.captures.len();
         self.captures.push(Capture {
@@ -1285,11 +1252,7 @@ impl<'a> MatchState<'a> {
         pat_pos: usize,
     ) -> LuaResult<Option<usize>> {
         if self.captures.len() >= LUA_MAXCAPTURES {
-            return Err(LuaError::Runtime(RuntimeError {
-                message: "too many captures".into(),
-                level: 0,
-                traceback: vec![],
-            }));
+            return Err(runtime_error("too many captures"));
         }
         let cap_idx = self.captures.len();
         self.captures.push(Capture {
@@ -1330,21 +1293,13 @@ impl<'a> MatchState<'a> {
                 return Ok(i);
             }
         }
-        Err(LuaError::Runtime(RuntimeError {
-            message: "invalid pattern capture".into(),
-            level: 0,
-            traceback: vec![],
-        }))
+        Err(runtime_error("invalid pattern capture"))
     }
 
     /// Match `%bxy`: balanced match for delimiters x and y.
     fn match_balance(&mut self, src_pos: usize, pat_pos: usize) -> LuaResult<Option<usize>> {
         if pat_pos + 3 >= self.pat.len() {
-            return Err(LuaError::Runtime(RuntimeError {
-                message: "unbalanced pattern".into(),
-                level: 0,
-                traceback: vec![],
-            }));
+            return Err(runtime_error("unbalanced pattern"));
         }
         let open = self.pat[pat_pos + 2];
         let close = self.pat[pat_pos + 3];
@@ -1374,11 +1329,7 @@ impl<'a> MatchState<'a> {
     /// Match `%f[set]`: frontier pattern.
     fn match_frontier(&mut self, src_pos: usize, pat_pos: usize) -> LuaResult<Option<usize>> {
         if pat_pos + 2 >= self.pat.len() || self.pat[pat_pos + 2] != b'[' {
-            return Err(LuaError::Runtime(RuntimeError {
-                message: "missing '[' after '%f' in pattern".into(),
-                level: 0,
-                traceback: vec![],
-            }));
+            return Err(runtime_error("missing '[' after '%f' in pattern"));
         }
 
         let prev = if src_pos > 0 {
@@ -1407,19 +1358,11 @@ impl<'a> MatchState<'a> {
         // PUC-Rio's check_capture: l = digit - '1'; error if l < 0 || l >= level || unfinished
         let n = (self.pat[pat_pos + 1] - b'0') as usize;
         if n == 0 || n > self.captures.len() {
-            return Err(LuaError::Runtime(RuntimeError {
-                message: "invalid capture index".into(),
-                level: 0,
-                traceback: vec![],
-            }));
+            return Err(runtime_error("invalid capture index"));
         }
         let cap = self.captures[n - 1];
         let CaptureLen::Finished(len) = cap.len else {
-            return Err(LuaError::Runtime(RuntimeError {
-                message: "invalid capture index".into(),
-                level: 0,
-                traceback: vec![],
-            }));
+            return Err(runtime_error("invalid capture index"));
         };
 
         if src_pos + len > self.src.len() {
@@ -1524,11 +1467,7 @@ fn push_captures(state: &mut LuaState, ms: &MatchState<'_>, src: &[u8]) -> LuaRe
                 state.push(Val::Str(r));
             }
             CaptureLen::Unfinished => {
-                return Err(LuaError::Runtime(RuntimeError {
-                    message: "unfinished capture".into(),
-                    level: 0,
-                    traceback: vec![],
-                }));
+                return Err(runtime_error("unfinished capture"));
             }
         }
     }
@@ -1610,13 +1549,11 @@ fn gmatch_aux(state: &mut LuaState) -> LuaResult<u32> {
     };
 
     let (s_val, pat_val, pos_val) = {
-        let cl = state.gc.closures.get(closure_ref).ok_or_else(|| {
-            LuaError::Runtime(RuntimeError {
-                message: "gmatch: invalid closure".into(),
-                level: 0,
-                traceback: vec![],
-            })
-        })?;
+        let cl = state
+            .gc
+            .closures
+            .get(closure_ref)
+            .ok_or_else(|| runtime_error("gmatch: invalid closure"))?;
         let upvalues = match cl {
             crate::vm::closure::Closure::Rust(rc) => &rc.upvalues,
             crate::vm::closure::Closure::Lua(_) => {
@@ -1796,11 +1733,9 @@ fn get_gsub_replacement(
                                 if cap_idx == 0 && ms.captures.is_empty() {
                                     result.extend_from_slice(&src[match_start..match_end]);
                                 } else {
-                                    return Err(LuaError::Runtime(RuntimeError {
-                                        message: format!("invalid capture index %{n}"),
-                                        level: 0,
-                                        traceback: vec![],
-                                    }));
+                                    return Err(runtime_error(format!(
+                                        "invalid capture index %{n}"
+                                    )));
                                 }
                             } else {
                                 let cap = ms.captures[cap_idx];
@@ -1813,11 +1748,7 @@ fn get_gsub_replacement(
                                         result.extend_from_slice(pos_str.as_bytes());
                                     }
                                     CaptureLen::Unfinished => {
-                                        return Err(LuaError::Runtime(RuntimeError {
-                                            message: "unfinished capture".into(),
-                                            level: 0,
-                                            traceback: vec![],
-                                        }));
+                                        return Err(runtime_error("unfinished capture"));
                                     }
                                 }
                             }
@@ -1899,11 +1830,7 @@ fn get_capture_val(state: &mut LuaState, cap: &Capture, src: &[u8]) -> LuaResult
             let r = state.gc.intern_string(&src[cap.start..cap.start + len]);
             Ok(Val::Str(r))
         }
-        CaptureLen::Unfinished => Err(LuaError::Runtime(RuntimeError {
-            message: "unfinished capture".into(),
-            level: 0,
-            traceback: vec![],
-        })),
+        CaptureLen::Unfinished => Err(runtime_error("unfinished capture")),
     }
 }
 
@@ -1944,22 +1871,14 @@ pub fn str_dump(state: &mut LuaState) -> LuaResult<u32> {
     // Get the Proto from the closure (must be a Lua closure).
     let proto = {
         let Some(closure) = state.gc.closures.get(closure_ref) else {
-            return Err(LuaError::Runtime(RuntimeError {
-                message: "unable to dump given function".into(),
-                level: 0,
-                traceback: vec![],
-            }));
+            return Err(runtime_error("unable to dump given function"));
         };
         match closure {
             crate::vm::closure::Closure::Lua(lua_cl) => {
                 crate::vm::proto::ProtoRef::clone(&lua_cl.proto)
             }
             crate::vm::closure::Closure::Rust(_) => {
-                return Err(LuaError::Runtime(RuntimeError {
-                    message: "unable to dump given function".into(),
-                    level: 0,
-                    traceback: vec![],
-                }));
+                return Err(runtime_error("unable to dump given function"));
             }
         }
     };

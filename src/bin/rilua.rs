@@ -9,7 +9,7 @@ use std::env;
 use std::io::{self, BufRead, IsTerminal, Write};
 use std::process;
 
-use rilua::{Function, Lua, LuaApiMut, LuaError, StdLib, Val};
+use rilua::{Function, LUA_VERSION, Lua, LuaApiMut, LuaError, StdLib, Val};
 
 // ---------------------------------------------------------------------------
 // SIGINT handling — raw FFI, no libc crate
@@ -119,12 +119,6 @@ mod sigint {
 }
 
 use sigint::with_sigint;
-
-// ---------------------------------------------------------------------------
-// Version string (matches PUC-Rio LUA_RELEASE + LUA_COPYRIGHT)
-// ---------------------------------------------------------------------------
-
-const LUA_VERSION: &str = "Lua 5.1.1  Copyright (C) 1994-2006 Lua.org, PUC-Rio";
 
 // ---------------------------------------------------------------------------
 // Error reporting
