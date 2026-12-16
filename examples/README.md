@@ -33,6 +33,28 @@ Covers:
 
 Uses `advanced.lua` as a companion script.
 
+## native_module
+
+A native module for the `dynmod` feature: a `cdylib` crate that exports
+the `rilua_open_hello` entry point.
+
+```bash
+cargo build --manifest-path examples/native_module/Cargo.toml
+```
+
+Load it from Lua with `package.cpath` pointing at the build directory.
+The module name is `hello`, the file is `libhello.so`:
+
+```lua
+package.cpath = "examples/native_module/target/debug/lib?.so"
+local hello = require("hello")
+print(hello.greet("world"))  --> Hello, world!
+```
+
+The `dynmod` integration tests in `tests/dynmod.rs` build the module and
+exercise `package.loadlib`, `require`, and GC. Run them with
+`cargo nextest run --features dynmod`.
+
 ## hello.lua
 
 Sample Lua script used by `run_file`. Prints a greeting and a factorial

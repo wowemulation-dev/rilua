@@ -79,6 +79,8 @@ and this project adheres to
 - *(wasm)* correct stdlib function counts and MSRV
 - *(future-api)* remove conversions that are already implemented
 - *(stdlib)* correct the coroutine-library file reference and NaN wording
+- *(examples)* document `native_module/` in the examples README:
+  build, `require` via `package.cpath`, and the `dynmod` test coverage
 
 ### Style
 
