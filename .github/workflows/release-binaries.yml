@@ -52,7 +52,7 @@ jobs:
             use_cross: false
             archive: zip
           - target: x86_64-apple-darwin
-            os: macos-latest
+            os: macos-15-intel
             use_cross: false
             archive: tar.gz
           - target: aarch64-apple-darwin
