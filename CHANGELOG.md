@@ -12,12 +12,18 @@ and this project adheres to
 
 - *(ci)* dependency policy job running `cargo deny check`
 - *(ci)* markdown lint job (mado), gated on documentation changes
+- *(build)* PGO profile workflow: `scripts/build-pgo.sh` generates
+  `.pgo/merged.prof`; the performance gate builds with the committed
+  profile and warns on plain builds that readings include placement
+  noise
 
 ### Changed
 
 - *(ci)* align the compatibility workflow with the MSRV toolchain (1.98)
 - *(meta)* reframe the crate description around behavioral equivalence
   with PUC-Rio
+- *(performance)* re-establish the perf baseline under PGO: 1338 →
+  1168 ms
 
 ### Documentation
 

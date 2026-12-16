@@ -34,6 +34,9 @@ luac.out
 # mdbook build output
 /docs/book/
 
+# PGO training artifacts (the merged profile is committed)
+/.pgo/run-*.profraw
+
 # WASM demo build output
 /examples/wasm-demo/pkg/
 /examples/wasm-demo/target/

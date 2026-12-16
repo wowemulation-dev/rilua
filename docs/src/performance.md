@@ -267,6 +267,75 @@ After a confirmed improvement, update the baseline:
 ./scripts/bench-puc-rio.sh > .perf-baseline
 ```
 
+Plain release builds carry code-placement noise of up to ±13% on some
+hosts. Read [Code Layout Sensitivity](#code-layout-sensitivity) before
+trusting a gate reading.
+
+## Code Layout Sensitivity
+
+With `lto = true` and `codegen-units = 1`, the crate compiles as one LLVM
+module. Any change to the module content can shift the machine-code
+placement of unrelated hot code. Measured on the full-suite benchmark,
+2026-12-16 (Zen 5 host):
+
+- Two independent, semantically neutral changes each moved the suite from
+  ~1340 ms to ~1520 ms (+13%): removing two unused `LuaError` enum
+  variants, and a stdlib error-helper deduplication.
+- Semantic neutrality proof: identical instruction counts (±0.03%),
+  identical clock frequency, all correctness gates passing. The entire
+  slowdown is lost IPC (4.4 to 3.95).
+- Two distinct microarchitectural signatures appeared in `perf` counters:
+  - The enum-variant case: front-end bound. Op-cache misses 2.4x, L1I
+    misses +29%. The hot code no longer fits the op-cache footprint.
+  - The deduplication case: back-end bound. No front-end, data-cache,
+    TLB, or branch-counter anomaly. Consistent with register-allocation
+    and scheduling differences under LTO.
+- Not size-dependent: the slow binaries were +2.8 KB and -1 KB of `.text`
+  relative to the fast build.
+
+Consequence: the 5% gate threshold on plain release builds cannot
+distinguish semantics from placement luck. Placement alone swings ±13% on
+this host.
+
+### PGO Neutralizes the Swing
+
+Profile-guided optimization (stable Rust `-Cprofile-generate` /
+`-Cprofile-use`, with `llvm-profdata` from `rustup component add
+llvm-tools-preview`) reduces the placement sensitivity and improves on
+the plain layout:
+
+| State (all.lua suite) | Wall time |
+|-----------------------|-----------|
+| HEAD, plain release | 1.32-1.39 s |
+| HEAD + PGO | 1.15-1.18 s |
+
+On a held-out workload not used for training (string, gsub, sort,
+closure, and float mix), PGO gives ~10% (1.29-1.33 s vs 1.41-1.45 s).
+The stdlib error-helper deduplication measured neutral under PGO
+(1.15 s suite; 1.29 s held-out).
+
+PGO build placement can still vary with profile content: two profile
+generations of the same source measured 1146-1312 ms. The committed
+profile pins the gate's reference state. After regenerating it,
+re-check the baseline if readings shift.
+
+Workflow:
+
+1. `./scripts/build-pgo.sh` runs the two-stage build: instrumented
+   build, three training runs of the suite, profile merge into
+   `.pgo/merged.prof`, optimized build.
+2. `./scripts/perf-gate.sh` builds with `.pgo/merged.prof` when the
+   file exists. Without it, the gate falls back to a plain build and
+   warns that readings include placement noise.
+
+The profile is source-state specific. Regenerate it after large code
+changes. `-Cprofile-use` falls back to default optimization for
+unmatched regions; it warns, it does not fail. The merged profile is
+~300 KB and committed.
+
+Training on the benchmark suite is circular for suite numbers; the
+held-out check above covers generalization.
+
 ## Optimization Priorities
 
 Based on the per-test benchmarks, these areas offer the largest

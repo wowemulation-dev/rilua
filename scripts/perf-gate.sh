@@ -34,8 +34,18 @@ fi
 
 echo "Baseline: ${BASELINE}ms  Threshold: ${THRESHOLD}%"
 
-# Build release
-cargo build --release 2>&1 | tail -1
+# Build release. Use the PGO profile when present; plain release builds
+# carry code-placement noise (see docs/src/performance.md).
+PGO_PROFILE=".pgo/merged.prof"
+if [ -f "$PGO_PROFILE" ]; then
+    echo "Building with PGO profile: $PGO_PROFILE"
+    RUSTFLAGS="-Cprofile-use=$PWD/$PGO_PROFILE" cargo build --release 2>&1 | tail -1
+else
+    echo "Warning: no PGO profile at $PGO_PROFILE; plain release build." >&2
+    echo "Gate readings include code-placement noise (up to ±13%)." >&2
+    echo "Generate a profile with: ./scripts/build-pgo.sh" >&2
+    cargo build --release 2>&1 | tail -1
+fi
 
 # Run benchmark
 CURRENT=$(./scripts/bench-puc-rio.sh target/release/rilua 5)

@@ -402,6 +402,11 @@ Every commit must produce the same performance or better against the
 PUC-Rio test suite. The current baseline is stored in `.perf-baseline`
 (median milliseconds over 5 runs of the full test suite in release mode).
 
+The gate builds with the committed PGO profile (`.pgo/merged.prof`) when
+present. Plain release builds carry code-placement noise of up to ±13%,
+which can mask or fake regressions. See
+`docs/src/performance.md` for the mechanism and the profile workflow.
+
 ### Measuring performance
 
 ```bash
@@ -418,9 +423,10 @@ wall-clock time in milliseconds. Defaults to `target/release/rilua` and
 ./scripts/perf-gate.sh [baseline_ms] [threshold_pct]
 ```
 
-Builds release, runs 5 iterations, and fails if the median exceeds the
-baseline by more than the threshold (default 5%). Reads baseline from
-`.perf-baseline` if no argument provided.
+Builds release (with the PGO profile when `.pgo/merged.prof` exists),
+runs 5 iterations, and fails if the median exceeds the baseline by more
+than the threshold (default 5%). Reads baseline from `.perf-baseline`
+if no argument provided.
 
 ### Updating the baseline
 
@@ -434,6 +440,8 @@ After a confirmed performance improvement, update the baseline:
 
 - Performance must not regress by more than 5% vs baseline.
 - After confirmed improvements, update `.perf-baseline`.
+- Regenerate the PGO profile after large code changes:
+  `./scripts/build-pgo.sh`.
 - Profile with `cargo flamegraph` before and after optimization work.
 - Flamegraphs go in `flamegraphs/`, profiling notes in `docs/src/performance.md`.
 
