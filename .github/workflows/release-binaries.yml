@@ -116,7 +116,7 @@ jobs:
             rilua-*.zip
 
   build-macos:
-    name: Build macOS binaries
+    name: Build macOS (aarch64)
     runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
@@ -127,8 +127,8 @@ jobs:
         with:
           toolchain: 1.98
 
-      - name: Install targets
-        run: rustup target add x86_64-apple-darwin aarch64-apple-darwin
+      - name: Install target
+        run: rustup target add aarch64-apple-darwin
 
       - name: Extract version from tag
         id: version
@@ -136,19 +136,16 @@ jobs:
         run: echo "version=${RELEASE_TAG#v}" >> "$GITHUB_OUTPUT"
 
       - name: Build binaries
-        run: |
-          cargo build --release --target x86_64-apple-darwin
-          cargo build --release --target aarch64-apple-darwin
+        run: cargo build --release --target aarch64-apple-darwin
 
       - name: Package binaries
         run: |
-          for target in x86_64-apple-darwin aarch64-apple-darwin; do
-            staging="rilua-${{ steps.version.outputs.version }}-$target"
-            mkdir -p "$staging"
-            cp "target/$target/release/rilua" "target/$target/release/riluac" "$staging/"
-            cp LICENSE-MIT LICENSE-APACHE "$staging/"
-            tar czf "$staging.tar.gz" "$staging"
-          done
+          staging="rilua-${{ steps.version.outputs.version }}-aarch64-apple-darwin"
+          mkdir -p "$staging"
+          cp target/aarch64-apple-darwin/release/rilua "$staging/"
+          cp target/aarch64-apple-darwin/release/riluac "$staging/"
+          cp LICENSE-MIT LICENSE-APACHE "$staging/"
+          tar czf "$staging.tar.gz" "$staging"
 
       - uses: actions/upload-artifact@v4
         with:
