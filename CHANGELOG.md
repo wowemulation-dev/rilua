@@ -44,6 +44,15 @@ and this project adheres to
   PUC-Rio suite verify)
 - *(dynmod)* reject a null `RILUA_MODULE_INFO` symbol instead of
   dereferencing it; `dlsym` can legitimately return null
+- *(meta)* ignore agent-local configuration directories (`.pig/`,
+  `.claude/`, `.serena/`, `.cursor/`, `.aider*`) in the repository
+  `.gitignore`, per AGENTS.md rule 8
+
+### Removed
+
+- *(examples)* delete `examples/test_native_module.lua`: nothing
+  referenced it, and the `require_native_module_via_cpath` test in
+  `tests/dynmod.rs` already covers the same require-and-call path
 
 ### Documentation
 

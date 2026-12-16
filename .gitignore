@@ -8,6 +8,13 @@
 # Bytecode compiler default output (riluac without -o)
 luac.out
 
+# Agent-local configuration (AGENTS.md rule 8: never commit)
+/.pig/
+/.claude/
+/.serena/
+/.cursor/
+/.aider*
+
 # Added by cargo
 /target
 
