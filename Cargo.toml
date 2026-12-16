@@ -1,6 +1,6 @@
 [package]
 name = "rilua"
-version = "0.1.31"
+version = "0.1.32"
 authors = ["Daniel S. Reichenbach <danielsreichenbach@tuta.com>"]
 description = "Lua 5.1.1 implemented in Rust, targeting behavioral equivalence with PUC-Rio."
 edition = "2024"

@@ -8,6 +8,12 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [0.1.32](https://github.com/wowemulation-dev/rilua/compare/v0.1.31...v0.1.32) - 2026-12-16
+
+### Fixed
+
+- remove leftover unnecessary braces around the fgets size argument
+
 ### Changed
 
 - *(meta)* consolidate the quality gate into `scripts/quality-gate.sh`
